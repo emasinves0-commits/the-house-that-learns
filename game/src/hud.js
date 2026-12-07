@@ -1,75 +1,166 @@
-// hud.js — the frame that turns the house's memory into numbers. The
-// ledger bar across the top (bell, trust, suspicion, wrong guesses,
-// learned pairs, rooms, hotspots, endings), the objective line under it,
-// the toast that narrates consequences, and Today's Book in the footer:
-// a judge can read every system of the game from a single screenshot.
+// hud.js — the counter the house keeps, and the words it speaks in.
+//
+// The top bar never leaves: wrong guesses on the left (the number Silas
+// will quote), the room in the middle, and the story's progress on the
+// right as four small lamps — vine, drawer, steam, sundial. Toasts are
+// the house's short voice; the dialogue box is for people.
 
-import { STORY_HOTSPOT_IDS } from "./hotspots.js";
-
-export const ROOM_NAMES = {
-  conservatory: "The Conservatory",
-  shed: "The Potting Shed",
-  vault: "The Seed Vault",
+const ROOM_NAMES = {
+  cover: 'THE HOUSE THAT LEARNS',
+  hall: 'The Hall',
+  kitchen: 'The Kitchen',
+  garden: 'The Garden',
+  vault: 'Below the Garden',
 };
 
-const TOAST_LIFETIME_MS = 5200;
+export function drawHud(ctx, state) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 8, 5, 0.85)';
+  ctx.fillRect(0, 0, 960, 34);
+  ctx.strokeStyle = '#5a4630';
+  ctx.beginPath();
+  ctx.moveTo(0, 34);
+  ctx.lineTo(960, 34);
+  ctx.stroke();
 
-export function makeHud() {
-  const byId = (id) => document.getElementById(id);
-  return {
-    bell: byId("stat-bell"),
-    trust: byId("stat-trust"),
-    suspicion: byId("stat-suspicion"),
-    wrong: byId("stat-wrong"),
-    learned: byId("stat-learned"),
-    rooms: byId("stat-rooms"),
-    hotspots: byId("stat-hotspots"),
-    endings: byId("stat-endings"),
-    objective: byId("objective-text"),
-    roomName: byId("room-name"),
-    book: byId("book-entries"),
-    toast: byId("toast"),
-    toastTimer: null,
-  };
+  ctx.fillStyle = '#e8c87a';
+  ctx.font = 'bold 15px Georgia, serif';
+  ctx.fillText(`WRONG GUESSES: ${state.wrongGuesses}`, 14, 22);
+
+  ctx.fillStyle = '#e8ddc9';
+  ctx.font = '15px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(ROOM_NAMES[state.room] ?? state.room, 480, 22);
+  ctx.textAlign = 'left';
+
+  const lamps = [
+    ['VINE', state.flags.vineOpen],
+    ['DRAWER', state.flags.drawerOpen],
+    ['STEAM', state.flags.steamRisen],
+    ['1911', state.flags.sundialSet],
+  ];
+  ctx.font = '11px Georgia, serif';
+  lamps.forEach(([label, lit], i) => {
+    const x = 700 + i * 64;
+    ctx.fillStyle = lit ? '#e8c87a' : '#4a4033';
+    ctx.beginPath();
+    ctx.arc(x, 17, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = lit ? '#e8ddc9' : '#6f624d';
+    ctx.fillText(label, x + 9, 21);
+  });
+  ctx.restore();
 }
 
-function countFoundHotspots(state) {
-  let found = 0;
-  for (const id of STORY_HOTSPOT_IDS) {
-    if (state.hotspotsFound.has(id)) found += 1;
+export function drawToast(ctx, state, now) {
+  if (!state.toast || now > state.toastUntil) return;
+  ctx.save();
+  ctx.font = 'italic 15px Georgia, serif';
+  const width = Math.min(880, ctx.measureText(state.toast).width + 36);
+  const x = (960 - width) / 2;
+  const y = 424;
+  ctx.fillStyle = 'rgba(16, 12, 7, 0.92)';
+  ctx.strokeStyle = '#5a4630';
+  roundRect(ctx, x, y, width, 40, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#e8ddc9';
+  ctx.textAlign = 'center';
+  ctx.fillText(state.toast, 480, y + 25);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+export function drawDialogue(ctx, state) {
+  if (!state.dialogue) return;
+  ctx.save();
+  const x = 56;
+  const y = 348;
+  const w = 520;
+  const h = 110;
+  ctx.fillStyle = 'rgba(14, 11, 7, 0.95)';
+  ctx.strokeStyle = '#8a6f45';
+  ctx.lineWidth = 2;
+  roundRect(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#e8c87a';
+  ctx.font = 'bold 16px Georgia, serif';
+  ctx.fillText(state.dialogue.speaker.toUpperCase(), x + 20, y + 30);
+
+  ctx.fillStyle = '#f0e6d2';
+  ctx.font = '16px Georgia, serif';
+  wrapText(ctx, state.dialogue.text, x + 20, y + 58, w - 40, 22);
+
+  ctx.fillStyle = '#9a8c72';
+  ctx.font = 'italic 12px Georgia, serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('click to continue', x + w - 16, y + h - 12);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+export function drawTitle(ctx) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(8, 6, 4, 0.55)';
+  ctx.fillRect(0, 44, 960, 120);
+  ctx.fillStyle = '#f0e6d2';
+  ctx.font = 'bold 44px Georgia, serif';
+  ctx.fillText('THE HOUSE THAT LEARNS', 480, 100);
+  ctx.fillStyle = '#cbbf9e';
+  ctx.font = 'italic 17px Georgia, serif';
+  ctx.fillText('it remembers every wrong guess — click the door to come in', 480, 132);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+export function drawEndingBanner(ctx, state) {
+  if (!state.flags.ending) return;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(8, 6, 4, 0.6)';
+  ctx.fillRect(0, 60, 960, 110);
+  ctx.fillStyle = '#f0e6d2';
+  ctx.font = 'bold 36px Georgia, serif';
+  ctx.fillText(state.flags.ending === 'bloom' ? 'ENDING — THE BLOOM' : 'ENDING — THE QUIET DOOR', 480, 112);
+  ctx.fillStyle = '#cbbf9e';
+  ctx.font = 'italic 16px Georgia, serif';
+  ctx.fillText(
+    state.flags.ending === 'bloom'
+      ? 'the moonvine opens over an open vault, and the house approves of you'
+      : 'you left the secret shut, and the house respects a closed door',
+    480,
+    142,
+  );
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = text.split(' ');
+  let line = '';
+  let cursorY = y;
+  for (const word of words) {
+    const trial = line ? `${line} ${word}` : word;
+    if (ctx.measureText(trial).width > maxWidth && line) {
+      ctx.fillText(line, x, cursorY);
+      line = word;
+      cursorY += lineHeight;
+    } else {
+      line = trial;
+    }
   }
-  return found;
-}
-
-export function refreshHud(hud, state) {
-  const m = state.memory;
-  hud.bell.textContent = String(m.bell);
-  hud.trust.textContent = String(m.trust);
-  hud.suspicion.textContent = String(m.suspicion);
-  hud.wrong.textContent = String(m.wrongGuesses);
-  hud.learned.textContent = String(m.learnedPairs.size);
-  hud.rooms.textContent = `${state.roomsVisited.size}/3`;
-  hud.hotspots.textContent = `${countFoundHotspots(state)}/9`;
-  hud.endings.textContent = "2";
-  hud.roomName.textContent = ROOM_NAMES[state.room];
-  hud.book.innerHTML = m.book.length
-    ? m.book.map((line) => `<li>${line}</li>`).join("")
-    : "<li>The house's book is blank. For now.</li>";
-}
-
-export function setObjective(hud, text) {
-  if (text) hud.objective.textContent = text;
-}
-
-// Narration floats over the stage and fades on its own; a sticky toast
-// (the cover frame's bloom line) stays until something replaces it.
-export function showToast(hud, text, warn, sticky) {
-  if (!text) return;
-  hud.toast.textContent = text;
-  hud.toast.className = warn ? "warn" : "";
-  hud.toast.hidden = false;
-  if (hud.toastTimer) clearTimeout(hud.toastTimer);
-  if (!sticky) {
-    hud.toastTimer = setTimeout(() => { hud.toast.hidden = true; }, TOAST_LIFETIME_MS);
-  }
+  if (line) ctx.fillText(line, x, cursorY);
 }
