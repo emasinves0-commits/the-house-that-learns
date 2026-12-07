@@ -77,6 +77,29 @@ function rainOnGlass(ctx, t) {
   }
 }
 
+// A small four-point glint that breathes on things the cursor can use, so a
+// screenshot shows at once which objects in the painted room answer back.
+function hotspotGlint(ctx, x, y, t, seed, strength) {
+  const pulse = 0.7 + Math.sin(t * 2.4 + seed * 1.9) * 0.3;
+  const r = (8 + pulse * 4) * strength;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(t * 0.8 + seed) * 0.3);
+  ctx.fillStyle = `rgba(255,232,160,${0.65 + pulse * 0.3})`;
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.quadraticCurveTo(1.8, -1.8, r, 0);
+  ctx.quadraticCurveTo(1.8, 1.8, 0, r);
+  ctx.quadraticCurveTo(-1.8, 1.8, -r, 0);
+  ctx.quadraticCurveTo(-1.8, -1.8, 0, -r);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,250,225,0.95)";
+  ctx.beginPath();
+  ctx.arc(0, 0, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function dustMotes(ctx, t) {
   ctx.fillStyle = "rgba(255,240,200,0.35)";
   for (let i = 0; i < 26; i++) {
@@ -197,6 +220,102 @@ export function drawConservatory(ctx, t, state) {
     ctx.ellipse(180 + i * 150, 492 + (i % 2) * 22, 42, 9, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Maren's woven runner down the middle of the glasshouse, its pattern
+  // faded where her rounds have worn it for forty years
+  ctx.fillStyle = "#5d3b2e";
+  ctx.beginPath();
+  ctx.moveTo(430, 560);
+  ctx.lineTo(520, 458);
+  ctx.lineTo(760, 458);
+  ctx.lineTo(860, 560);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(217,164,65,0.5)";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(452, 560);
+  ctx.lineTo(534, 462);
+  ctx.moveTo(838, 560);
+  ctx.lineTo(746, 462);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(232,220,192,0.28)";
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 4; i++) {
+    const ry = 478 + i * 24;
+    const spread = 96 + i * 16;
+    ctx.beginPath();
+    ctx.moveTo(640 - spread, ry);
+    ctx.lineTo(640 + spread, ry);
+    ctx.stroke();
+  }
+  // diamond motifs woven down the runner's centre
+  ctx.strokeStyle = "rgba(217,164,65,0.45)";
+  ctx.lineWidth = 1.8;
+  for (let i = 0; i < 3; i++) {
+    const dy = 488 + i * 26;
+    const dw = 16 + i * 5;
+    ctx.beginPath();
+    ctx.moveTo(640, dy - 9);
+    ctx.lineTo(640 + dw, dy);
+    ctx.lineTo(640, dy + 9);
+    ctx.lineTo(640 - dw, dy);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  // rainwater puddles holding the lantern light on the boards
+  for (let i = 0; i < 3; i++) {
+    const px = 250 + i * 330;
+    const shimmer = 0.14 + Math.sin(t * 2 + i * 2.1) * 0.05;
+    ctx.fillStyle = `rgba(190,220,255,${shimmer})`;
+    ctx.beginPath();
+    ctx.ellipse(px, 528 - i * 8, 58 - i * 8, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255,214,140,${shimmer + 0.08})`;
+    ctx.beginPath();
+    ctx.ellipse(px - 14, 527 - i * 8, 20, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // the house cat, asleep on the warm boards by the moonvine pot
+  const catX = 1092;
+  const breathe = Math.sin(t * 1.6) * 1.1;
+  ctx.fillStyle = "#57493d";
+  ctx.beginPath();
+  ctx.ellipse(catX, 538, 36, 12 + breathe, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(catX + 31, 531, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(catX + 23, 524);
+  ctx.lineTo(catX + 25, 514);
+  ctx.lineTo(catX + 31, 522);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(catX + 34, 522);
+  ctx.lineTo(catX + 39, 514);
+  ctx.lineTo(catX + 41, 524);
+  ctx.closePath();
+  ctx.fill();
+  // lantern rim-light along the cat's back so the silhouette reads
+  ctx.strokeStyle = "rgba(244,201,93,0.5)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(catX, 537, 35, 11 + breathe, 0, Math.PI * 1.05, Math.PI * 1.75);
+  ctx.stroke();
+  ctx.strokeStyle = "#57493d";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(catX - 32, 542);
+  ctx.quadraticCurveTo(catX - 48, 534, catX - 44, 524 + Math.sin(t * 1.6) * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(232,220,192,0.5)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(catX + 26, 535);
+  ctx.lineTo(catX + 33, 535);
+  ctx.stroke();
   // string of small brass lanterns under the glass arch
   ctx.strokeStyle = "rgba(20,30,24,0.8)";
   ctx.lineWidth = 2;
@@ -288,7 +407,26 @@ export function drawConservatory(ctx, t, state) {
   ctx.beginPath();
   ctx.arc(808, 412, 13, Math.PI, 0);
   ctx.stroke();
+  // stacked seed trays waiting for spring, foreground left of the barrel
+  for (let i = 0; i < 3; i++) {
+    const ty = 438 - i * 13;
+    ctx.fillStyle = i % 2 ? "#6e4a2e" : "#7d5636";
+    ctx.fillRect(356 + (i % 2) * 5, ty, 84, 11);
+    ctx.fillStyle = "#3d5a34";
+    for (let s = 0; s < 5; s++) {
+      ctx.beginPath();
+      ctx.ellipse(368 + s * 16 + (i % 2) * 5, ty - 2, 4.6, 2.6, s * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   drawMoonvine(ctx, t, state.flags.moonvineBloomed);
+  // glints on the things that answer the cursor
+  const found = state.hotspotsFound || new Set();
+  hotspotGlint(ctx, 644, 314, t, 1, found.has("garden-bell") ? 0.55 : 1);
+  hotspotGlint(ctx, 512, 382, t, 2, found.has("rain-barrel") ? 0.55 : 1);
+  hotspotGlint(ctx, 812, 408, t, 3, found.has("watering-can") ? 0.55 : 1);
+  hotspotGlint(ctx, 128, 388, t, 4, 0.8);
+  if (state.flags.moonvineBloomed) hotspotGlint(ctx, 967, 426, t, 5, 1.1);
   // door to shed
   ctx.fillStyle = "#4a3421";
   ctx.fillRect(66, 318, 78, 134);
@@ -372,6 +510,33 @@ export function drawShed(ctx, t, state) {
   ctx.font = "13px Georgia";
   ctx.textAlign = "center";
   ctx.fillText("ADA'S DRAWER", 720, 322);
+  // late light through the shed's one high window, dust turning in it
+  const shaft = ctx.createLinearGradient(980, 60, 760, 452);
+  shaft.addColorStop(0, "rgba(255,220,150,0.20)");
+  shaft.addColorStop(1, "rgba(255,220,150,0)");
+  ctx.fillStyle = shaft;
+  ctx.beginPath();
+  ctx.moveTo(960, 40);
+  ctx.lineTo(1050, 40);
+  ctx.lineTo(880, 452);
+  ctx.lineTo(720, 452);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#3c2d1a";
+  ctx.fillRect(952, 32, 106, 84);
+  ctx.fillStyle = "#cfe0d8";
+  ctx.fillRect(960, 40, 90, 68);
+  ctx.strokeStyle = "#3c2d1a";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(1005, 40);
+  ctx.lineTo(1005, 108);
+  ctx.moveTo(960, 74);
+  ctx.lineTo(1050, 74);
+  ctx.stroke();
+  const sfound = state.hotspotsFound || new Set();
+  hotspotGlint(ctx, 720, 382, t, 11, sfound.has("drawer") ? 0.55 : 1);
+  hotspotGlint(ctx, 1088, 332, t, 12, sfound.has("valve") ? 0.55 : 1);
   // boiler + rusty valve (hotspot)
   ctx.fillStyle = "#4c4c52";
   ctx.beginPath();
@@ -491,17 +656,40 @@ export function drawVault(ctx, t, state) {
   ctx.lineTo(258, 372);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = "#e8dcc0";
-  ctx.font = "bold 20px Georgia";
+  // a brass plaque screwed to the pedestal, the year engraved where the
+  // sun tells time — the story's answer, readable from the doorway
+  ctx.fillStyle = "#8a6420";
+  ctx.fillRect(205, 396, 92, 44);
+  ctx.fillStyle = "#d9a441";
+  ctx.fillRect(208, 399, 86, 38);
+  ctx.fillStyle = "#2c2117";
+  ctx.font = "bold 19px Georgia";
   ctx.textAlign = "center";
-  ctx.fillText("1911", 251, 430);
-  ctx.font = "12px Georgia";
-  ctx.fillText("ADA PLANTED HERE", 251, 446);
-  // portrait of Ada
+  ctx.fillText("1911", 251, 420);
+  ctx.font = "9px Georgia";
+  ctx.fillText("ADA PLANTED HERE", 251, 433);
+  ctx.fillStyle = "#5d4527";
+  for (const sx of [212, 290]) {
+    ctx.beginPath();
+    ctx.arc(sx, 403, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // portrait of Ada, gilt frame and a painted curtain behind her
   ctx.fillStyle = "#2c2117";
   ctx.fillRect(452, 96, 128, 164);
+  ctx.strokeStyle = "#d9a441";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(457, 101, 118, 154);
   ctx.fillStyle = "#5a4a63";
   ctx.fillRect(460, 104, 112, 148);
+  ctx.fillStyle = "#4a3a55";
+  ctx.beginPath();
+  ctx.moveTo(460, 104);
+  ctx.quadraticCurveTo(516, 150, 572, 104);
+  ctx.lineTo(572, 130);
+  ctx.quadraticCurveTo(516, 168, 460, 130);
+  ctx.closePath();
+  ctx.fill();
   ctx.fillStyle = "#e6c9a8";
   ctx.beginPath();
   ctx.arc(516, 152, 24, 0, Math.PI * 2);
@@ -510,21 +698,75 @@ export function drawVault(ctx, t, state) {
   ctx.beginPath();
   ctx.arc(516, 140, 26, Math.PI, 0);
   ctx.fill();
+  ctx.beginPath();
+  ctx.arc(516, 122, 9, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillRect(488, 178, 56, 66);
+  // her seed-keeper's necklace, a single ember-coloured bead
+  ctx.strokeStyle = "#d9a441";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(516, 176, 13, 0.25, Math.PI - 0.25);
+  ctx.stroke();
+  ctx.fillStyle = "#c9552e";
+  ctx.beginPath();
+  ctx.arc(516, 189, 3.4, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = "#d9a441";
   ctx.font = "12px Georgia";
   ctx.fillText("ADA HALLOWAY", 516, 278);
-  // seed shelves
+  // seed shelves: labelled jars of every year Ada kept, lids catching the lamp
   for (let r = 0; r < 3; r++) {
     ctx.fillStyle = "#3c2d1a";
     ctx.fillRect(90, 140 + r * 74, 130, 10);
     for (let i = 0; i < 3; i++) {
+      const jx = 100 + i * 42;
+      const jy = 108 + r * 74;
       ctx.fillStyle = ["#8a9a5b", "#b07d4f", "#a4553f"][(r + i) % 3];
-      ctx.fillRect(100 + i * 42, 108 + r * 74, 26, 32);
+      ctx.fillRect(jx, jy, 26, 32);
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(jx + 4, jy + 3, 5, 26);
+      ctx.fillStyle = "#2c2117";
+      ctx.fillRect(jx + 2, jy - 5, 22, 6);
+      ctx.fillStyle = "#e8dcc0";
+      ctx.fillRect(jx + 5, jy + 12, 16, 10);
+      ctx.fillStyle = "#4a3820";
+      ctx.font = "7px Georgia";
+      ctx.textAlign = "center";
+      ctx.fillText(String(1909 + r * 3 + i), jx + 13, jy + 20);
     }
   }
-  // the vault door (hotspot) — focal point
+  // a worn runner leads the eye from the door to the vault
+  ctx.fillStyle = "#4a3428";
+  ctx.beginPath();
+  ctx.moveTo(700, 560);
+  ctx.lineTo(770, 458);
+  ctx.lineTo(890, 458);
+  ctx.lineTo(960, 560);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(217,164,65,0.4)";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(718, 560);
+  ctx.lineTo(780, 462);
+  ctx.moveTo(942, 560);
+  ctx.lineTo(880, 462);
+  ctx.stroke();
+  // the vault door (hotspot) — focal point, set in a dressed stone arch
   const vx = 830;
+  ctx.strokeStyle = "#55534a";
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(vx, 300, 168, Math.PI, 0);
+  ctx.stroke();
+  ctx.fillStyle = "#4c4a42";
+  ctx.fillRect(vx - 175, 300, 14, 152);
+  ctx.fillRect(vx + 161, 300, 14, 152);
+  ctx.fillStyle = "#d9a441";
+  ctx.beginPath();
+  ctx.arc(vx, 126, 7, 0, Math.PI * 2);
+  ctx.fill();
   const glow = ctx.createRadialGradient(vx, 300, 30, vx, 300, 280);
   glow.addColorStop(0, "rgba(244,201,93,0.30)");
   glow.addColorStop(1, "rgba(244,201,93,0)");
@@ -581,6 +823,11 @@ export function drawVault(ctx, t, state) {
   ctx.fillStyle = "#e8dcc0";
   ctx.font = "15px Georgia";
   ctx.fillText(state.flags.vaultOpen ? "THE EMBER SEED" : "THE SEED VAULT", vx, 486);
+  // glints: the sundial's gnomon, Ada's necklace, the vault wheel
+  const vfound = state.hotspotsFound || new Set();
+  hotspotGlint(ctx, 268, 352, t, 7, vfound.has("sundial") ? 0.6 : 1.1);
+  hotspotGlint(ctx, 516, 189, t, 8, 0.8);
+  hotspotGlint(ctx, vx + 40, 262, t, 9, vfound.has("vault-door") ? 0.6 : 1);
   // door back to shed
   ctx.fillStyle = "#4a3421";
   ctx.fillRect(66, 318, 78, 134);
