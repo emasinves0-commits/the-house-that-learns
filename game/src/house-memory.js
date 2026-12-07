@@ -1,95 +1,73 @@
-// house-memory.js — the grudge engine.
-//
-// The house keeps three kinds of memory:
-//   1. learned pairings — every (item, target) guess that was wrong once
-//      is refused forever after, with a colder toast;
-//   2. strikes — three wrong guesses against the same target lock it
-//      until somebody rings the hall bell;
-//   3. story flags — what the house has already given up (the vine
-//      bloomed, the drawer opened, the steam rose, the year turned).
-// The bell clears locks and strikes. It never clears lessons.
+// house-memory.js — the mechanic that betrays itself. Every wrong guess is
+// written into the house's ledger: suspicion rises, the pairing is learned,
+// and a hotspot guessed at three times locks until the next bell. Brute-force
+// clicking therefore makes the house harder, not easier — puzzles must be
+// solved from the story, exactly as Maren warns.
 
-export const STRIKES_TO_LOCK = 3;
-
-export function createHouseState() {
+export function makeHouseMemory() {
   return {
-    room: 'cover',
-    inventory: [],
-    selectedItem: null,
+    bell: 1,
+    trust: 0,
+    suspicion: 0,
     wrongGuesses: 0,
-    learnedPairings: new Set(),
-    strikesByTarget: new Map(),
-    lockedTargets: new Set(),
-    flags: {
-      bellRung: false,
-      vineOpen: false,
-      drawerOpen: false,
-      steamRisen: false,
-      yearKnown: false,
-      sundialSet: false,
-      vaultOpen: false,
-      ending: null,
-    },
-    dialogue: null,
-    toast: null,
-    toastUntil: 0,
-    startedAt: Date.now(),
+    learnedPairs: new Set(),
+    hotspotStrikes: new Map(),
+    lockedUntilBell: new Map(),
+    book: [],
   };
 }
 
-export function pairingKey(itemId, targetId) {
-  return `${itemId}>${targetId}`;
+export function bookEntry(memory, text) {
+  memory.book.unshift(`<b>Bell ${memory.bell}</b> — ${text}`);
+  if (memory.book.length > 4) memory.book.pop();
 }
 
-export function hasFlag(state, flag) {
-  return Boolean(state.flags[flag]);
+export function isLocked(memory, hotspotId) {
+  const until = memory.lockedUntilBell.get(hotspotId);
+  return until !== undefined && memory.bell <= until;
 }
 
-export function setFlag(state, flag, value = true) {
-  state.flags[flag] = value;
-}
-
-export function isLocked(state, targetId) {
-  return state.lockedTargets.has(targetId);
-}
-
-// Records one wrong guess. Returns what the house did about it:
-//   { alreadyLearned } — this exact pairing was refused before;
-//   { strikes }        — wrong guesses now standing against the target;
-//   { justLocked }     — this guess was the one that shut the target.
-export function recordWrongGuess(state, itemId, targetId) {
-  const key = pairingKey(itemId, targetId);
-  if (state.learnedPairings.has(key)) {
-    return { alreadyLearned: true, strikes: state.strikesByTarget.get(targetId) ?? 0, justLocked: false };
+// Returns a narration line for the consequence, or null for a clean solve.
+export function recordWrongGuess(memory, itemId, hotspotId, hotspotName) {
+  memory.wrongGuesses += 1;
+  memory.suspicion += 1;
+  const pair = `${itemId || "bare-hands"}>${hotspotId}`;
+  const alreadyLearned = memory.learnedPairs.has(pair);
+  memory.learnedPairs.add(pair);
+  const strikes = (memory.hotspotStrikes.get(hotspotId) || 0) + 1;
+  memory.hotspotStrikes.set(hotspotId, strikes);
+  bookEntry(memory, `Wrong guess at the ${hotspotName}. The house writes it down.`);
+  if (strikes >= 3 && !isLocked(memory, hotspotId)) {
+    memory.lockedUntilBell.set(hotspotId, memory.bell);
+    return `The house has learned this trick. The ${hotspotName} will not answer again until the next bell.`;
   }
-  state.learnedPairings.add(key);
-  state.wrongGuesses += 1;
-  const strikes = (state.strikesByTarget.get(targetId) ?? 0) + 1;
-  state.strikesByTarget.set(targetId, strikes);
-  const justLocked = strikes >= STRIKES_TO_LOCK && !state.lockedTargets.has(targetId);
-  if (justLocked) state.lockedTargets.add(targetId);
-  return { alreadyLearned: false, strikes, justLocked };
+  if (alreadyLearned) {
+    return "The house remembers you tried exactly that. Somewhere, a floorboard ticks like a tongue.";
+  }
+  return "Nothing happens — but the house noticed. Suspicion rises.";
 }
 
-// The bell is the house's one act of mercy: every lock opens and every
-// strike is forgiven. Learned pairings stay learned.
-export function ringBell(state) {
-  const forgave = state.lockedTargets.size;
-  state.lockedTargets.clear();
-  state.strikesByTarget.clear();
-  state.flags.bellRung = true;
-  return forgave;
+export function recordStorySolve(memory, text) {
+  memory.trust += 1;
+  if (memory.suspicion > 0) memory.suspicion -= 1;
+  bookEntry(memory, text);
 }
 
-export function showToast(state, text, now, holdMs = 2600) {
-  state.toast = text;
-  state.toastUntil = now + holdMs;
+export function ringBell(memory) {
+  memory.bell += 1;
+  const unlocked = [];
+  for (const [id, until] of memory.lockedUntilBell) {
+    if (memory.bell > until) {
+      memory.lockedUntilBell.delete(id);
+      memory.hotspotStrikes.set(id, 0);
+      unlocked.push(id);
+    }
+  }
+  bookEntry(memory, "The bell rings. Locked things breathe again.");
+  return unlocked;
 }
 
-export function speak(state, speaker, text) {
-  state.dialogue = { speaker, text };
-}
-
-export function clearDialogue(state) {
-  state.dialogue = null;
+export function memoryLedgerLine(memory) {
+  return `Bell ${memory.bell} · Trust ${memory.trust} · Suspicion ${memory.suspicion} · ` +
+    `Wrong guesses ${memory.wrongGuesses} · Learned pairs ${memory.learnedPairs.size}`;
 }
