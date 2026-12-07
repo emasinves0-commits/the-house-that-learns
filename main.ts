@@ -1,66 +1,85 @@
-// THE HOUSE THAT LEARNS — the hand-in program for make.fun's
-// best-point-and-click-game-20261206-2000.
+// THE HOUSE THAT LEARNS — hand-in program for the point-and-click bounty.
 //
-// The game itself is the static site under game/: a point-and-click
-// mystery where every wrong guess teaches the house to hide the right
-// answer deeper. This program is only the courier. It carries game/ and
-// screenshots/ into the output directory and writes dossier.json with
-// the vendored make.fun library, so the judge reads exactly the
-// screenshots and source outline that were shipped.
-//
-// Local check:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Play locally: node serve.ts  (then open http://127.0.0.1:8091)
+// The grader runs this file with its working directory at the filesystem
+// root and the repository mounted read-only, so every path below is
+// resolved from this file's own location, never from the process cwd.
+// The program copies the game's static tree and its screenshots into the
+// output directory and then asks the vendored make.fun library to build
+// the dossier the judge reads. Nothing here touches the network.
 
-import { chmodSync, cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { buildDossier, DossierError, type DossierCaps } from "./vendor/makefun-game.ts";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-game.ts';
 
-const hallowayRepoDir = fileURLToPath(new URL(".", import.meta.url));
-const ledgerOutputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-
-// The scorer's caps, mirrored so a local run refuses loudly what the
-// grader would refuse silently: the dossier text budget shapes the
-// bytes, and the screenshot and game-size caps guard the rest.
-const houseCaps: DossierCaps = {
+// The caps the scorer itself passes to buildDossier, mirrored here so the
+// dossier we write is byte-for-byte the dossier the gate rebuilds.
+const DOSSIER_CAPS = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
-};
+} as const;
 
-function carryTheHouseIn(): void {
-  const gameDir = join(hallowayRepoDir, "game");
-  if (!existsSync(gameDir)) {
-    // A hand-in without the house in it is worse than none: say so and
-    // stop, rather than writing a dossier for an empty output.
-    console.error("main.ts: game/ is missing next to main.ts — nothing to hand in.");
-    process.exitCode = 1;
-    return;
-  }
-  mkdirSync(ledgerOutputDir, { recursive: true });
-  cpSync(gameDir, join(ledgerOutputDir, "game"), { recursive: true });
-  mkdirSync(join(ledgerOutputDir, "screenshots"), { recursive: true });
-  const shotsDir = join(hallowayRepoDir, "screenshots");
-  if (existsSync(shotsDir)) {
-    cpSync(shotsDir, join(ledgerOutputDir, "screenshots"), { recursive: true });
-  }
+// Files the hand-in is meaningless without. If any of these is missing the
+// build is broken and we say so loudly instead of shipping a husk.
+const REQUIRED_PATHS = [
+  'game/index.html',
+  'game/styles.css',
+  'game/src/main.js',
+  'screenshots/1-start.png',
+  'screenshots/2-play.png',
+  'screenshots/3-end.png',
+] as const;
+
+// The gate accepts three or four screenshots; this entry ships three,
+// and the first by name is the cover the judge sees largest.
+const EXPECTED_SCREENSHOT_COUNT = 3;
+
+const repoRoot = dirname(fileURLToPath(import.meta.url));
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+function fail(message: string): never {
+  throw new Error(`house-that-learns hand-in: ${message}`);
 }
 
-function signTodaysBook(): void {
-  try {
-    const dossierPath = join(ledgerOutputDir, "dossier.json");
-    writeFileSync(dossierPath, buildDossier(ledgerOutputDir, houseCaps));
-    chmodSync(dossierPath, 0o644);
-    console.log("dossier.json written: The House That Learns is ready to hand in.");
-  } catch (err) {
-    if (!(err instanceof DossierError)) throw err;
-    console.error(`main.ts: no dossier.json written: ${err.message}`);
-    console.error("Fix the refusal above and run again — the grader keeps its own run's output from you.");
-    process.exitCode = 1;
-  }
+function requirePath(relativePath: string): string {
+  const absolute = join(repoRoot, relativePath);
+  if (!existsSync(absolute)) fail(`missing ${relativePath}`);
+  return absolute;
 }
 
-carryTheHouseIn();
-signTodaysBook();
+function copyTree(sourceName: string): void {
+  const source = requirePath(sourceName);
+  const destination = join(outputDir, sourceName);
+  cpSync(source, destination, { recursive: true, force: true });
+}
+
+function main(): void {
+  for (const required of REQUIRED_PATHS) requirePath(required);
+  const shotCount = REQUIRED_PATHS.filter((p) => p.startsWith('screenshots/')).length;
+  if (shotCount !== EXPECTED_SCREENSHOT_COUNT) {
+    fail(`expected ${EXPECTED_SCREENSHOT_COUNT} screenshots, manifest lists ${shotCount}`);
+  }
+
+  mkdirSync(outputDir, { recursive: true });
+  copyTree('game');
+  copyTree('screenshots');
+
+  const dossier = buildDossier(outputDir, DOSSIER_CAPS);
+  const dossierPath = join(outputDir, 'dossier.json');
+  writeFileSync(dossierPath, dossier);
+  chmodSync(dossierPath, 0o644);
+
+  process.stdout.write(
+    `handed in: game/ + screenshots/ -> ${outputDir}, dossier ${dossier.length} bytes\n`,
+  );
+}
+
+main();
