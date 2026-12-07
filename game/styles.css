@@ -1,3 +1,7 @@
+/* styles.css — the ledger frame around the stage. Deep greens and
+   brass, serif type: the page itself is dressed like the house's book,
+   so the HUD numbers read as entries in a ledger rather than game UI. */
+
 :root {
   --ink: #f3e9d2;
   --ink-dim: #c9b896;
@@ -35,7 +39,7 @@ body {
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
 }
 
-/* ---- ledger HUD ---- */
+/* ---- the ledger bar: the house's memory in eight numbers ---- */
 #ledger-bar {
   display: flex;
   align-items: stretch;
@@ -91,7 +95,7 @@ body {
 #objective-text { flex: 1; font-style: italic; }
 #room-name { color: var(--moss); font-weight: bold; letter-spacing: 1px; }
 
-/* ---- stage ---- */
+/* ---- the stage and what floats over it ---- */
 #stage-wrap { position: relative; background: #0d1410; }
 #stage { display: block; width: 100%; height: auto; cursor: none; }
 
@@ -176,7 +180,7 @@ body {
 }
 .choice:hover { background: #2f4a3a; border-color: var(--brass-bright); }
 
-/* ---- vault dial ---- */
+/* ---- the vault dial ---- */
 #vault-dial {
   position: absolute;
   top: 50%;
@@ -223,7 +227,7 @@ body {
 }
 #vault-close { background: var(--panel-2); color: var(--ink); border-color: var(--line); }
 
-/* ---- title & ending ---- */
+/* ---- title and ending overlays ---- */
 #title-screen, #ending {
   position: absolute;
   inset: 0;
@@ -257,7 +261,7 @@ body {
   background: rgba(20, 30, 24, 0.8);
 }
 
-/* ---- control bar ---- */
+/* ---- the control bar: verbs, pockets, and Today's Book ---- */
 #control-bar {
   display: flex;
   gap: 14px;
