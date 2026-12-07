@@ -25,7 +25,7 @@ export function updateWalker(walker, dt) {
   }
   walker.walking = true;
   walker.facing = dx > 0 ? 1 : -1;
-  const speed = 260;
+  const speed = 340;
   walker.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
   walker.phase += dt * 11;
 }
