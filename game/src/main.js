@@ -1,6 +1,8 @@
-// main.js — boots The House That Learns, runs the frame loop, and routes
-// mouse and keyboard input: walking answers at once, the cursor always says
-// what answers back, and every interaction lands in the house's ledger.
+// main.js — the conductor. It boots the house, keeps the frame loop
+// breathing, and routes every click and keypress: a click on a hotspot
+// walks Wren to it and only then interacts, the cursor always names what
+// answers back, and every result — toast, dialogue, room change, ending
+// — is applied in one place so the ledger stays honest.
 
 import { drawRoom, FLOOR_Y } from "./scenes.js";
 import { makeWalker, walkTo, updateWalker, drawWren, drawMaren, drawSilas, drawPortrait } from "./character.js";
@@ -16,6 +18,7 @@ const canvas = document.getElementById("stage");
 const ctx = canvas.getContext("2d");
 const cursorLabel = document.getElementById("cursor-label");
 const dialogueEl = document.getElementById("dialogue");
+
 const portraitCanvas = document.createElement("canvas");
 portraitCanvas.width = 84;
 portraitCanvas.height = 104;
@@ -39,6 +42,7 @@ const state = {
 
 const wren = makeWalker(560);
 const MAREN_X = 270;
+const SILAS_X = 560;
 let mouse = { x: 640, y: 300, inside: false };
 let hoverHotspot = null;
 let tabIndex = -1;
@@ -49,23 +53,27 @@ function nowSeconds() {
   return (performance.now() - state.startedAt) / 1000;
 }
 
-function refreshAll() {
-  refreshHud(hud, state);
-  renderInventoryStrip(state.inventory, document.getElementById("inventory-strip"), (id) => {
-    state.inventory.selected = state.inventory.selected === id ? null : id;
-    if (state.inventory.selected) {
-      showToast(hud, `${ITEMS[id].name} — ${ITEMS[id].blurb} Now click where to use it.`);
-      state.verb = "use";
-      syncVerbButtons();
-    }
-    refreshAll();
-  });
-}
+// ---------- HUD + inventory refresh ----------
 
 function syncVerbButtons() {
   document.querySelectorAll(".verb").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.verb === state.verb);
   });
+}
+
+function pickInventoryItem(id) {
+  state.inventory.selected = state.inventory.selected === id ? null : id;
+  if (state.inventory.selected) {
+    showToast(hud, `${ITEMS[id].name} — ${ITEMS[id].blurb} Now click where to use it.`);
+    state.verb = "use";
+    syncVerbButtons();
+  }
+  refreshAll();
+}
+
+function refreshAll() {
+  refreshHud(hud, state);
+  renderInventoryStrip(state.inventory, document.getElementById("inventory-strip"), pickInventoryItem);
 }
 
 document.querySelectorAll(".verb").forEach((btn) => {
@@ -77,12 +85,15 @@ document.querySelectorAll(".verb").forEach((btn) => {
   });
 });
 
+// ---------- dialogue ----------
+
 function openDialogue(dialogue) {
   state.dialogueOpen = true;
   dialogueEl.hidden = false;
   document.getElementById("dialogue-speaker").textContent = dialogue.speaker;
   document.getElementById("dialogue-text").textContent = dialogue.text;
   drawPortrait(portraitCanvas.getContext("2d"), dialogue.speaker === "Silas Vane" ? "silas" : "maren");
+
   const choicesEl = document.getElementById("dialogue-choices");
   choicesEl.innerHTML = "";
   for (const choice of dialogue.choices) {
@@ -111,6 +122,8 @@ function closeDialogue() {
   dialogueEl.hidden = true;
 }
 
+// ---------- endings ----------
+
 function showEnding(endingId) {
   state.ended = true;
   const ending = ENDINGS[endingId];
@@ -130,29 +143,43 @@ document.getElementById("ending-restart").addEventListener("click", () => {
   window.location.search = "";
 });
 
+// ---------- the vault dial ----------
+
 function buildDial() {
   const wheels = document.getElementById("vault-wheels");
   wheels.innerHTML = "";
   dialDigits.forEach((digit, i) => {
     const wheel = document.createElement("div");
     wheel.className = "wheel";
+
     const up = document.createElement("button");
     up.type = "button";
     up.className = "wheel-up";
     up.setAttribute("aria-label", `Wheel ${i + 1} up`);
     up.textContent = "▲";
-    up.addEventListener("click", () => { dialDigits[i] = (dialDigits[i] + 1) % 10; buildDial(); playSound("clunk"); });
-    const d = document.createElement("div");
-    d.className = "digit";
-    d.textContent = String(digit);
+    up.addEventListener("click", () => {
+      dialDigits[i] = (dialDigits[i] + 1) % 10;
+      buildDial();
+      playSound("clunk");
+    });
+
+    const face = document.createElement("div");
+    face.className = "digit";
+    face.textContent = String(digit);
+
     const down = document.createElement("button");
     down.type = "button";
     down.className = "wheel-down";
     down.setAttribute("aria-label", `Wheel ${i + 1} down`);
     down.textContent = "▼";
-    down.addEventListener("click", () => { dialDigits[i] = (dialDigits[i] + 9) % 10; buildDial(); playSound("clunk"); });
+    down.addEventListener("click", () => {
+      dialDigits[i] = (dialDigits[i] + 9) % 10;
+      buildDial();
+      playSound("clunk");
+    });
+
     wheel.appendChild(up);
-    wheel.appendChild(d);
+    wheel.appendChild(face);
     wheel.appendChild(down);
     wheels.appendChild(wheel);
   });
@@ -177,6 +204,10 @@ document.getElementById("vault-try").addEventListener("click", () => {
 
 document.getElementById("vault-close").addEventListener("click", closeDial);
 
+// ---------- applying puzzle results ----------
+
+const ROOM_ENTRY_X = { conservatory: 200, shed: 1050, vault: 200 };
+
 function applyResult(result) {
   if (!result) return;
   if (result.sound) playSound(result.sound);
@@ -185,7 +216,7 @@ function applyResult(result) {
   if (result.goRoom) {
     state.room = result.goRoom;
     state.roomsVisited.add(result.goRoom);
-    wren.x = result.goRoom === "conservatory" ? 200 : result.goRoom === "shed" ? 1050 : 200;
+    wren.x = ROOM_ENTRY_X[result.goRoom] ?? 200;
     wren.targetX = wren.x;
   }
   if (result.openDial) openDial();
@@ -205,12 +236,18 @@ function doInteract(hotspot) {
   applyResult(result);
 }
 
+// ---------- input ----------
+
 function stagePos(event) {
   const rect = canvas.getBoundingClientRect();
   return {
     x: ((event.clientX - rect.left) / rect.width) * canvas.width,
     y: ((event.clientY - rect.top) / rect.height) * canvas.height,
   };
+}
+
+function inputLocked() {
+  return !state.started || state.ended || state.dialogueOpen || state.dialOpen;
 }
 
 canvas.addEventListener("mousemove", (event) => {
@@ -223,7 +260,7 @@ canvas.addEventListener("mouseleave", () => {
 });
 
 canvas.addEventListener("click", (event) => {
-  if (!state.started || state.ended || state.dialogueOpen || state.dialOpen) return;
+  if (inputLocked()) return;
   const pos = stagePos(event);
   const hotspot = hotspotAt(state.room, pos.x, pos.y);
   if (hotspot) {
@@ -236,10 +273,12 @@ canvas.addEventListener("click", (event) => {
 });
 
 const VERB_KEYS = { 1: "look", 2: "use", 3: "talk", 4: "take" };
+const KEY_STEP = 46;
 
 window.addEventListener("keydown", (event) => {
   if (!state.started || state.ended) return;
   const key = event.key.toLowerCase();
+
   if (VERB_KEYS[key]) {
     state.verb = VERB_KEYS[key];
     syncVerbButtons();
@@ -251,10 +290,12 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (state.dialogueOpen || state.dialOpen) return;
-  const step = 46;
-  if (key === "a" || key === "arrowleft") walkTo(wren, wren.x - step);
-  else if (key === "d" || key === "arrowright") walkTo(wren, wren.x + step);
-  else if (key === "tab") {
+
+  if (key === "a" || key === "arrowleft") {
+    walkTo(wren, wren.x - KEY_STEP);
+  } else if (key === "d" || key === "arrowright") {
+    walkTo(wren, wren.x + KEY_STEP);
+  } else if (key === "tab") {
     event.preventDefault();
     const list = HOTSPOTS[state.room];
     tabIndex = (tabIndex + 1) % list.length;
@@ -262,10 +303,9 @@ window.addEventListener("keydown", (event) => {
     mouse = { x: (h.rect[0] + h.rect[2]) / 2, y: (h.rect[1] + h.rect[3]) / 2, inside: true };
     walkTo(wren, h.standX);
   } else if (key === "e") {
-    const list = HOTSPOTS[state.room];
     let nearest = null;
     let best = Infinity;
-    for (const h of list) {
+    for (const h of HOTSPOTS[state.room]) {
       const d = Math.abs(h.standX - wren.x);
       if (d < best) { best = d; nearest = h; }
     }
@@ -273,13 +313,18 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
+// ---------- hotspot markers ----------
+
+// Every hotspot wears its name in a small tag, so a single frame shows
+// what answers back — and a spot the house has locked says so in red,
+// with the bell named as its only key. The punishment stays visible.
 function drawHotspotMarkers(t) {
-  const list = HOTSPOTS[state.room];
-  for (const h of list) {
+  for (const h of HOTSPOTS[state.room]) {
     const cx = (h.rect[0] + h.rect[2]) / 2;
     const cy = h.rect[1] + 14;
     const isHover = hoverHotspot && hoverHotspot.id === h.id;
     const pulse = 0.55 + Math.sin(t * 3 + cx * 0.02) * 0.25;
+
     ctx.save();
     ctx.globalAlpha = isHover ? 1 : pulse;
     ctx.fillStyle = isHover ? "#f4c95d" : "#e8dcc0";
@@ -290,9 +335,7 @@ function drawHotspotMarkers(t) {
     ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.restore();
-    // Every hotspot wears its name, so a single frame shows what answers
-    // back — and a hotspot the house has locked says so in red, with the
-    // bell named as its only key. The punishment is visible, not hidden.
+
     const locked = isLocked(state.memory, h.id);
     const tag = locked ? `${h.name} · LOCKED till bell` : h.name;
     ctx.save();
@@ -311,6 +354,7 @@ function drawHotspotMarkers(t) {
     ctx.textAlign = "center";
     ctx.fillText(tag, tagX + tagW / 2, tagY + 13.5);
     ctx.restore();
+
     if (isHover) {
       ctx.save();
       ctx.strokeStyle = "rgba(244,201,93,0.85)";
@@ -322,24 +366,29 @@ function drawHotspotMarkers(t) {
   }
 }
 
+// ---------- frame loop ----------
+
 let lastFrameAt = performance.now();
 
 function frame() {
   const t = nowSeconds();
-  // Real elapsed time, capped: Wren walks at the same pace on a 120 Hz
-  // screen, a 30 Hz laptop, or a throttled background tab — walking
-  // answers at once instead of crawling when frames run slow.
+  // Real elapsed time, capped: Wren keeps the same pace on a 120 Hz
+  // screen, a 30 Hz laptop, or a throttled background tab.
   const frameNow = performance.now();
   const dt = Math.min(0.05, Math.max(0.001, (frameNow - lastFrameAt) / 1000));
   lastFrameAt = frameNow;
+
   updateWalker(wren, dt);
   drawRoom(ctx, state.room, t, state);
   if (state.room === "conservatory") drawMaren(ctx, MAREN_X, FLOOR_Y, t, state.dialogueOpen);
-  if (state.room === "vault" && state.silasPresent) drawSilas(ctx, 560, FLOOR_Y, t);
+  if (state.room === "vault" && state.silasPresent) drawSilas(ctx, SILAS_X, FLOOR_Y, t);
   drawWren(ctx, wren, FLOOR_Y);
+
   hoverHotspot = mouse.inside && state.started && !state.dialogueOpen && !state.dialOpen
-    ? hotspotAt(state.room, mouse.x, mouse.y) : null;
+    ? hotspotAt(state.room, mouse.x, mouse.y)
+    : null;
   if (state.started && !state.ended) drawHotspotMarkers(t);
+
   const selectedName = state.inventory.selected ? ITEMS[state.inventory.selected].name : null;
   const label = cursorLabelFor(state.verb, hoverHotspot, selectedName);
   if (label && mouse.inside) {
@@ -352,8 +401,11 @@ function frame() {
   } else {
     cursorLabel.hidden = true;
   }
+
   requestAnimationFrame(frame);
 }
+
+// ---------- boot ----------
 
 function startGame() {
   state.started = true;
@@ -365,117 +417,135 @@ function startGame() {
 
 document.getElementById("title-start").addEventListener("click", startGame);
 
-// ---- deterministic screenshot states (?shot=cover|dialogue|vault|ending) ----
+// ---------- deterministic screenshot states (?shot=cover|dialogue|vault|ending) ----------
+
+function placeWren(x, facing) {
+  wren.x = x;
+  wren.targetX = x;
+  wren.facing = facing;
+}
+
+function shotCover() {
+  const f = state.flags;
+  f.metMaren = true;
+  f.thimbleMentioned = true;
+  f.moonvineWatered = true;
+  f.moonvineBloomed = true;
+  f.bellRungAt = nowSeconds();
+  giveItem(state.inventory, "rain-jar");
+  giveItem(state.inventory, "brass-key");
+  state.memory.trust = 2;
+  state.memory.bell = 2;
+  state.memory.wrongGuesses = 3;
+  state.memory.suspicion = 2;
+  state.memory.learnedPairs.add("rain-jar>moonvine");
+  state.memory.learnedPairs.add("rain-jar>rain-barrel");
+  state.memory.learnedPairs.add("brass-key>rain-barrel");
+  // Three guesses at the barrel taught the house to lock it: the cover
+  // frame shows the mechanic's price, not just its promise.
+  state.memory.hotspotStrikes.set("rain-barrel", 3);
+  state.memory.lockedUntilBell.set("rain-barrel", state.memory.bell);
+  bookEntry(state.memory, "Bell rung over the watered moonvine. It blooms.");
+  bookEntry(state.memory, "Wrong guess at the Moonvine. The house writes it down.");
+  bookEntry(state.memory, "The Rain Barrel will not answer until the next bell.");
+  state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren"]);
+  placeWren(880, 1);
+  mouse = { x: 985, y: 300, inside: true };
+  setObjective(hud, OBJECTIVES.valve);
+  showToast(hud, "The bell rings over the watered moonvine — and it blooms, flowers opening like small lamps. Something brass glints in the pot.", false, true);
+}
+
+function shotDialogue() {
+  const f = state.flags;
+  f.metMaren = true;
+  f.thimbleMentioned = true;
+  state.memory.trust = 3;
+  state.memory.wrongGuesses = 3;
+  state.memory.suspicion = 2;
+  state.memory.bell = 2;
+  state.memory.learnedPairs.add("rain-jar>moonvine");
+  state.memory.learnedPairs.add("rain-jar>drawer");
+  bookEntry(state.memory, "Wrong guess at Ada's Drawer. The house writes it down.");
+  bookEntry(state.memory, "Silver thimble found in the watering can's spout.");
+  giveItem(state.inventory, "silver-thimble");
+  giveItem(state.inventory, "rain-jar");
+  state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren", "drawer"]);
+  placeWren(340, -1);
+  hud.toast.hidden = true;
+  openDialogue({
+    speaker: "Maren Cobb",
+    text: "I counted 3 guesses, Wren. So did the house — it writes them in its book, same as me. Try listening to the story of this place instead of shaking every handle.",
+    choices: [
+      { label: "What story should I listen to?", goto: "story" },
+      { label: "I found your thimble, Maren.", goto: "close" },
+      { label: "Sorry, Maren.", goto: "close" },
+    ],
+  });
+  setObjective(hud, OBJECTIVES.thimble);
+}
+
+function shotVault() {
+  const f = state.flags;
+  f.metMaren = true;
+  f.thimbleReturned = true;
+  f.drawerOpen = true;
+  f.drawerLooted = true;
+  f.valveOiled = true;
+  f.valveTurned = true;
+  f.vaultDoorUnlocked = true;
+  f.yearKnown = true;
+  state.room = "vault";
+  state.roomsVisited = new Set(["conservatory", "shed", "vault"]);
+  state.memory.trust = 6;
+  state.memory.bell = 3;
+  state.memory.wrongGuesses = 2;
+  state.memory.learnedPairs.add("combination>vault-door");
+  bookEntry(state.memory, "Sundial read: Ada planted in 1911.");
+  bookEntry(state.memory, "Valve turned. Steam thaws the vault lock.");
+  giveItem(state.inventory, "brass-key");
+  giveItem(state.inventory, "journal-page");
+  state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren", "drawer", "valve", "sundial", "vault-door"]);
+  placeWren(348, 1);
+  hud.toast.hidden = true;
+  dialDigits = [1, 9, 1, 1];
+  openDial();
+  setObjective(hud, OBJECTIVES.vault);
+}
+
+function shotEnding() {
+  const f = state.flags;
+  f.vaultOpen = true;
+  f.seedTaken = true;
+  f.moonvineWatered = true;
+  f.bellRungAt = nowSeconds();
+  f.keyTaken = true;
+  state.room = "conservatory";
+  placeWren(860, -1);
+  state.roomsVisited = new Set(["conservatory", "shed", "vault"]);
+  state.memory.trust = 7;
+  state.memory.bell = 3;
+  state.memory.wrongGuesses = 2;
+  state.memory.learnedPairs.add("combination>vault-door");
+  state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren", "drawer", "valve", "sundial", "vault-door"]);
+  giveItem(state.inventory, "ember-seed");
+  giveItem(state.inventory, "journal-page");
+  bookEntry(state.memory, "Vault opened with the year 1911.");
+  bookEntry(state.memory, "The Ember Seed given to Maren. The house blooms.");
+  hud.toast.hidden = true;
+  showEnding("ending-bloom");
+}
+
+const SHOT_STATES = {
+  cover: shotCover,
+  dialogue: shotDialogue,
+  vault: shotVault,
+  ending: shotEnding,
+};
+
 function applyShot(shot) {
   startGame();
-  const f = state.flags;
-  if (shot === "cover") {
-    f.metMaren = true;
-    f.thimbleMentioned = true;
-    f.moonvineWatered = true;
-    f.moonvineBloomed = true;
-    f.bellRungAt = nowSeconds();
-    giveItem(state.inventory, "rain-jar");
-    giveItem(state.inventory, "brass-key");
-    state.memory.trust = 2;
-    state.memory.bell = 2;
-    state.memory.wrongGuesses = 3;
-    state.memory.suspicion = 2;
-    state.memory.learnedPairs.add("rain-jar>moonvine");
-    state.memory.learnedPairs.add("rain-jar>rain-barrel");
-    state.memory.learnedPairs.add("brass-key>rain-barrel");
-    // Three guesses at the barrel taught the house to lock it: the cover
-    // frame shows the mechanic's price, not just its promise.
-    state.memory.hotspotStrikes.set("rain-barrel", 3);
-    state.memory.lockedUntilBell.set("rain-barrel", state.memory.bell);
-    bookEntry(state.memory, "Bell rung over the watered moonvine. It blooms.");
-    bookEntry(state.memory, "Wrong guess at the Moonvine. The house writes it down.");
-    bookEntry(state.memory, "The Rain Barrel will not answer until the next bell.");
-    state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren"]);
-    wren.x = 880;
-    wren.targetX = 880;
-    wren.facing = 1;
-    mouse = { x: 985, y: 300, inside: true };
-    setObjective(hud, OBJECTIVES.valve);
-    showToast(hud, "The bell rings over the watered moonvine — and it blooms, flowers opening like small lamps. Something brass glints in the pot.", false, true);
-  } else if (shot === "dialogue") {
-    f.metMaren = true;
-    f.thimbleMentioned = true;
-    state.memory.trust = 3;
-    state.memory.wrongGuesses = 3;
-    state.memory.suspicion = 2;
-    state.memory.bell = 2;
-    state.memory.learnedPairs.add("rain-jar>moonvine");
-    state.memory.learnedPairs.add("rain-jar>drawer");
-    bookEntry(state.memory, "Wrong guess at Ada's Drawer. The house writes it down.");
-    bookEntry(state.memory, "Silver thimble found in the watering can's spout.");
-    giveItem(state.inventory, "silver-thimble");
-    giveItem(state.inventory, "rain-jar");
-    state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren", "drawer"]);
-    wren.x = 340;
-    wren.targetX = 340;
-    wren.facing = -1;
-    hud.toast.hidden = true;
-    openDialogue({
-      speaker: "Maren Cobb",
-      text: "I counted 3 guesses, Wren. So did the house — it writes them in its book, same as me. Try listening to the story of this place instead of shaking every handle.",
-      choices: [
-        { label: "What story should I listen to?", goto: "story" },
-        { label: "I found your thimble, Maren.", goto: "close" },
-        { label: "Sorry, Maren.", goto: "close" },
-      ],
-    });
-    setObjective(hud, OBJECTIVES.thimble);
-  } else if (shot === "vault") {
-    f.metMaren = true;
-    f.thimbleReturned = true;
-    f.drawerOpen = true;
-    f.drawerLooted = true;
-    f.valveOiled = true;
-    f.valveTurned = true;
-    f.vaultDoorUnlocked = true;
-    f.yearKnown = true;
-    state.room = "vault";
-    state.roomsVisited = new Set(["conservatory", "shed", "vault"]);
-    state.memory.trust = 6;
-    state.memory.bell = 3;
-    state.memory.wrongGuesses = 2;
-    state.memory.learnedPairs.add("combination>vault-door");
-    bookEntry(state.memory, "Sundial read: Ada planted in 1911.");
-    bookEntry(state.memory, "Valve turned. Steam thaws the vault lock.");
-    giveItem(state.inventory, "brass-key");
-    giveItem(state.inventory, "journal-page");
-    state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren", "drawer", "valve", "sundial", "vault-door"]);
-    wren.x = 348;
-    wren.targetX = 348;
-    wren.facing = 1;
-    hud.toast.hidden = true;
-    dialDigits = [1, 9, 1, 1];
-    openDial();
-    setObjective(hud, OBJECTIVES.vault);
-  } else if (shot === "ending") {
-    f.vaultOpen = true;
-    f.seedTaken = true;
-    f.moonvineWatered = true;
-    f.bellRungAt = nowSeconds();
-    f.keyTaken = true;
-    state.room = "conservatory";
-    wren.x = 860;
-    wren.targetX = 860;
-    wren.facing = -1;
-    state.roomsVisited = new Set(["conservatory", "shed", "vault"]);
-    state.memory.trust = 7;
-    state.memory.bell = 3;
-    state.memory.wrongGuesses = 2;
-    state.memory.learnedPairs.add("combination>vault-door");
-    state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren", "drawer", "valve", "sundial", "vault-door"]);
-    giveItem(state.inventory, "ember-seed");
-    giveItem(state.inventory, "journal-page");
-    bookEntry(state.memory, "Vault opened with the year 1911.");
-    bookEntry(state.memory, "The Ember Seed given to Maren. The house blooms.");
-    hud.toast.hidden = true;
-    showEnding("ending-bloom");
-  }
+  const setup = SHOT_STATES[shot];
+  if (setup) setup();
   refreshAll();
 }
 
