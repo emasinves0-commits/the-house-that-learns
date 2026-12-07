@@ -1,221 +1,294 @@
-// puzzles.js — which guesses the house accepts, and what plain clicks do.
-//
-// The story is a chain, and every link is a sentence the house already
-// knows: rainwater wakes the bell, the bell wakes the moonvine, a
-// returned thimble opens the drawer, oil makes the stove write a year
-// in steam, the sundial turns for 1911, and the brass key from the
-// plant pot opens the vault. Guesses outside the chain are wrong, and
-// the house remembers them (see house-memory.js).
+// puzzles.js — every puzzle in Halloway House is solved from the story, in
+// the order Maren tells it: rainwater before the bell, a lost thimble before
+// a locked drawer, oil before steam, steam before the frozen lock, and the
+// year Ada planted carved where the sun tells time. Anything else is a
+// wrong guess, and the house learns it.
 
-import {
-  hasFlag,
-  isLocked,
-  pairingKey,
-  recordWrongGuess,
-  ringBell,
-  setFlag,
-} from './house-memory.js';
-import { ITEM_DEFS, giveItem, hasItem, takeItem } from './inventory.js';
-import { HOUSE_LINES, marenHint, silasVerdict } from './dialogue.js';
+import { giveItem, removeItem, hasItem } from "./inventory.js";
+import { recordWrongGuess, recordStorySolve, ringBell, isLocked } from "./house-memory.js";
+import { marenOpening, marenNode, silasArrival } from "./dialogue.js";
 
-const YEARS = [1908, 1909, 1910, 1911, 1912, 1913, 1914];
-let sundialYearIndex = 0;
-
-export function currentSundialYear() {
-  return YEARS[sundialYearIndex];
+export function initialFlags() {
+  return {
+    metMaren: false,
+    thimbleMentioned: false,
+    thimbleReturned: false,
+    moonvineWatered: false,
+    moonvineBloomed: false,
+    marenSawBloom: false,
+    marenScolded: false,
+    marenBellComment: false,
+    bellRungIdle: 0,
+    bellRungAt: -10,
+    drawerOpen: false,
+    drawerLooted: false,
+    valveOiled: false,
+    valveTurned: false,
+    vaultDoorUnlocked: false,
+    yearKnown: false,
+    vaultOpen: false,
+    seedTaken: false,
+    silasArrived: false,
+  };
 }
 
-function itemName(itemId) {
-  return ITEM_DEFS[itemId]?.name ?? itemId;
-}
-
-// The four guesses the house was built to accept. Each returns the
-// outcome main.js should present: a toast line, an optional dialogue,
-// and the sound to play.
-const SOLUTIONS = {
-  'rainwater>bell': (state) => {
-    takeItem(state, 'rainwater');
-    ringBell(state);
-    setFlag(state, 'vineOpen');
-    return {
-      sound: 'bell',
-      toast: 'You pour the rainwater over the bell and pull. It rings like it was only ever sleeping.',
-      dialogue: { speaker: 'The House', text: 'Somewhere above the hall, the moonvine opens its white flowers. The pot beneath it shifts, as if something inside it woke up too.' },
-    };
-  },
-  'thimble>drawer': (state) => {
-    takeItem(state, 'thimble');
-    setFlag(state, 'drawerOpen');
-    return {
-      sound: 'unlock',
-      toast: 'The thimble settles into the drawer’s worn hollow. The drawer sighs open.',
-      dialogue: { speaker: 'Maren’s Note', text: '"If you are reading this, the vine bloomed. The stove remembers the year. Ask it with steam. — M., 1911"' },
-    };
-  },
-  'oil>stove': (state) => {
-    takeItem(state, 'oil');
-    setFlag(state, 'steamRisen');
-    setFlag(state, 'yearKnown');
-    return {
-      sound: 'chime',
-      toast: 'Oil catches, the kettle breathes, and steam fogs the kitchen glass.',
-      dialogue: { speaker: 'The Window', text: 'In the condensation, a finger has written four numbers, backwards, the way you write for someone outside: 1 9 1 1.' },
-    };
-  },
-  'brasskey>vaultdoor': (state) => {
-    setFlag(state, 'vaultOpen');
-    setFlag(state, 'ending', 'bloom');
-    return {
-      sound: 'unlock',
-      toast: 'The brass key turns like it was oiled yesterday.',
-      dialogue: { speaker: 'Silas', text: silasVerdict(state) },
-    };
-  },
+export const OBJECTIVES = {
+  start: "Find a way into Ada Halloway's seed vault before Silas Vane buys the house.",
+  thimble: "Find Maren's silver thimble — she heard it tick against tin by the watering can.",
+  bloom: "Water the moonvine with rainwater, then ring the garden bell over it.",
+  drawer: "Maren's drawer is open. Take what Ada left for frozen things.",
+  valve: "Oil the rusty boiler valve, then turn it — steam thaws the vault lock.",
+  vault: "Use the brass key on the seed vault door, then find the year Ada first planted.",
+  seed: "The vault is open. Take the Ember Seed — and decide who it belongs to.",
+  done: "The house has written its last line. For now.",
 };
 
-export function isSolution(itemId, targetId) {
-  return Object.prototype.hasOwnProperty.call(SOLUTIONS, pairingKey(itemId, targetId));
+function wrong(state, itemId, hotspot) {
+  const line = recordWrongGuess(state.memory, itemId, hotspot.id, hotspot.name);
+  return { toast: line, toastWarn: true, sound: "thunk" };
 }
 
-// One guess: item on target. Locked targets refuse everything except
-// the bell's mercy; learned pairings get the cold toast; fresh wrong
-// guesses cost a strike; the chain's four answers open the story.
-export function tryGuess(state, itemId, target) {
-  const targetId = target.id;
-  if (isLocked(state, targetId)) {
-    return { kind: 'locked', sound: 'thud', toast: HOUSE_LINES.stillLocked(target.label.replace(/^the /, '')) };
-  }
-  const solution = SOLUTIONS[pairingKey(itemId, targetId)];
-  if (solution) {
-    return { kind: 'correct', ...solution(state) };
-  }
-  const result = recordWrongGuess(state, itemId, targetId);
-  if (result.alreadyLearned) {
-    return {
-      kind: 'learned',
-      sound: 'thud',
-      toast: HOUSE_LINES.learned(itemName(itemId), target.label.replace(/^the /, '')),
-    };
-  }
-  if (result.justLocked) {
-    return {
-      kind: 'wrong',
-      sound: 'thud',
-      toast: HOUSE_LINES.locked(target.label.replace(/^the /, '')),
-    };
-  }
-  return { kind: 'wrong', sound: 'thud', toast: HOUSE_LINES.wrong(result.strikes) };
+function lockedReply(state, hotspot) {
+  return {
+    toast: `The ${hotspot.name} will not answer — the house locked it until the next bell. Ring the garden bell to reset it.`,
+    toastWarn: true,
+    sound: "thunk",
+  };
 }
 
-const EXAMINES = {
-  'cover-bell': () => ({ toast: 'A hall bell, green with age. It looks thirsty, somehow.' }),
-  'cover-pot': () => ({ toast: 'A heavy plant pot. Something in the soil glints, too deep to reach.' }),
-  vine: (state) => ({
-    toast: hasFlag(state, 'vineOpen')
-      ? 'The moonvine is open, white flowers turned toward the bell.'
-      : 'A moonvine, shut tight. It is waiting for a sound only the bell makes.',
-  }),
-  window: (state) => ({
-    toast: hasFlag(state, 'steamRisen')
-      ? 'The glass still holds four numbers: 1911, written for someone outside.'
-      : 'Cold glass, garden beyond it. Nothing written yet.',
-  }),
-  kettle: (state) => ({
-    toast: hasFlag(state, 'steamRisen')
-      ? 'The kettle is warm and smug. It did its one job beautifully.'
-      : 'An empty kettle on a cold stove. It wants oil before it wants water.',
-  }),
-  walkaway: (state) => {
-    setFlag(state, 'ending', 'quiet');
-    return {
-      sound: 'click',
-      toast: 'You walk back up the path. The house does not stop you.',
-      dialogue: { speaker: 'The House', text: `The vault keeps its secret, and the house keeps its tally: ${state.wrongGuesses} wrong ${state.wrongGuesses === 1 ? 'guess' : 'guesses'}, learned by heart. Some doors are only ever opened by leaving them shut.` },
-    };
-  },
-};
-
-// A plain click (no item selected). Travel and takes are reported back
-// to main.js, which owns room changes and the walking.
-export function interact(state, hotspot) {
+export function interact(state, hotspot, verb, itemId, nowSeconds) {
   const f = state.flags;
-  switch (hotspot.id) {
-    case 'cover-maren':
-    case 'maren':
-      return { sound: 'click', dialogue: { speaker: 'Maren', text: marenHint(state) } };
-    case 'cover-door':
-      return { sound: 'click', travel: 'hall', toast: 'You step inside. The house notices. It always notices.' };
-    case 'door-kitchen':
-      return { sound: 'click', travel: 'kitchen' };
-    case 'door-garden':
-      return { sound: 'click', travel: 'garden' };
-    case 'door-hall-k':
-    case 'door-hall-g':
-      return { sound: 'click', travel: 'hall' };
-    case 'path-vault':
-      return f.sundialSet
-        ? { sound: 'click', travel: 'vault', toast: 'The thorns have folded back. The path remembers being a path.' }
-        : { sound: 'thud', toast: 'Thorns, thick as a fence. The sundial decides who passes.' };
-    case 'bell': {
-      const forgave = ringBell(state);
-      return { sound: 'bell', toast: HOUSE_LINES.bellForgives(forgave) };
-    }
-    case 'thimble-desk':
-      giveItem(state, 'thimble');
-      return { sound: 'chime', toast: 'Taken: the silver thimble, still warm from a hand long gone.' };
-    case 'oil-shelf':
-      giveItem(state, 'oil');
-      return { sound: 'chime', toast: 'Taken: the lamp oil. The stove will know what to do.' };
-    case 'barrel':
-      giveItem(state, 'rainwater');
-      return { sound: 'chime', toast: 'Taken: a jar of rainwater, cold and patient.' };
-    case 'pot':
-      if (!f.vineOpen) {
-        return { sound: 'click', toast: 'Something glints in the soil, but the roots hold it fast. The vine must open first.' };
-      }
-      if (!hasItem(state, 'brasskey') && !f.vaultOpen) {
-        giveItem(state, 'brasskey');
-        return { sound: 'chime', toast: 'The loosened roots give up a brass key. The pot kept it safe for years.' };
-      }
-      return { sound: 'click', toast: 'Just soil and white flowers now. The pot has given what it had.' };
-    case 'drawer':
+  const inv = state.inventory;
+  const id = hotspot.id;
+
+  if (isLocked(state.memory, id) && id !== "garden-bell") return lockedReply(state, hotspot);
+
+  if (hotspot.door) return useDoor(state, hotspot);
+
+  if (id === "maren") {
+    if (itemId === "silver-thimble") {
+      removeItem(inv, "silver-thimble");
+      f.thimbleReturned = true;
+      f.drawerOpen = true;
+      state.memory.trust += 2;
+      recordStorySolve(state.memory, "Thimble returned. Maren unlocks Ada's drawer.");
       return {
-        sound: 'click',
-        toast: f.drawerOpen
-          ? 'The drawer stands open. Maren’s note is still there, in case you forget.'
-          : 'A drawer with a thimble-shaped hollow worn into its face. It is missing something small and silver.',
+        dialogue: {
+          speaker: "Maren Cobb",
+          text: "My thimble. Forty years that chain has held my keys, and you found it by listening. The drawer in the shed is open, Wren — oil can and Ada's journal page are yours. The house wrote this down in gold ink, I swear it.",
+          choices: [{ label: "Thank you, Maren.", goto: "close" }],
+        },
+        objective: OBJECTIVES.drawer,
+        sound: "chime",
       };
-    case 'stove':
-      return {
-        sound: 'click',
-        toast: f.steamRisen
-          ? 'The stove ticks as it cools. The year is written; its work is done.'
-          : 'A cold stove with an empty oil reservoir. It is one guess away from steam.',
-      };
-    case 'sundial': {
-      sundialYearIndex = (sundialYearIndex + 1) % YEARS.length;
-      const year = currentSundialYear();
-      if (year === 1911 && f.yearKnown && !f.sundialSet) {
-        setFlag(state, 'sundialSet');
-        return {
-          sound: 'unlock',
-          toast: '1911. The sundial’s shadow falls across the thorns, and the thorns fold back.',
-          dialogue: { speaker: 'The Garden', text: 'The vault path is open. Below the garden, a door is waiting for a brass key — and someone is already walking toward it.' },
-        };
-      }
-      if (year === 1911 && !f.yearKnown) {
-        return { sound: 'click', toast: 'The dial rests on 1911. It feels important, but the house has not told you why yet.' };
-      }
-      return { sound: 'click', toast: `The sundial turns to ${year}. The shadow points at nothing in particular.` };
     }
-    case 'vaultdoor':
-      return f.vaultOpen
-        ? { sound: 'click', toast: 'The vault stands open, full of moonlight and old paper.' }
-        : { sound: 'click', toast: 'A round vault door with one brass keyhole. It has been patient longer than you have been alive.' };
-    default: {
-      const examine = EXAMINES[hotspot.id];
-      if (examine) return { sound: 'click', ...examine(state) };
-      return { sound: 'click', toast: `You look at ${hotspot.label}. The house looks back.` };
+    if (itemId) return wrong(state, itemId, hotspot);
+    if (verb === "look") {
+      return { toast: "Maren Cobb, housekeeper of forty years. She remembers everything you do — and so does the house." };
     }
+    f.metMaren = true;
+    const opening = marenOpening(state);
+    if (state.memory.wrongGuesses >= 3) f.marenScolded = true;
+    if (f.bellRungIdle >= 2) f.marenBellComment = true;
+    return { dialogue: opening, sound: "talk" };
   }
+
+  if (id === "rain-barrel") {
+    if (verb === "look") return { toast: "A rain barrel under the gutter. A tin rain jar hangs on its rim. Rainwater only, Maren said — never tap water." };
+    if (verb === "take" && !hasItem(inv, "rain-jar") && !hasItem(inv, "rain-jar-full")) {
+      giveItem(inv, "rain-jar");
+      return { toast: "You take the rain jar from the barrel's rim.", sound: "pickup" };
+    }
+    if (itemId === "rain-jar") {
+      removeItem(inv, "rain-jar");
+      giveItem(inv, "rain-jar-full");
+      recordStorySolve(state.memory, "Rain jar filled at the barrel.");
+      return { toast: "You fill the jar with cold rainwater.", sound: "splash", objective: OBJECTIVES.bloom };
+    }
+    if (itemId) return wrong(state, itemId, hotspot);
+    return { toast: "Rainwater, cold and clean. The moonvine would know the difference." };
+  }
+
+  if (id === "moonvine") {
+    if (verb === "look") {
+      return {
+        toast: f.moonvineBloomed
+          ? "The moonvine is in full bloom, flowers lit like small lamps. Something brass glints in its pot."
+          : "Ada's moonvine. It sulks at tap water and sleeps through daylight. Rainwater and a bell, Maren said.",
+      };
+    }
+    if (itemId === "rain-jar-full") {
+      removeItem(inv, "rain-jar-full");
+      giveItem(inv, "rain-jar");
+      f.moonvineWatered = true;
+      recordStorySolve(state.memory, "Moonvine watered with rainwater.");
+      return { toast: "You water the moonvine with rainwater. Its leaves lift, listening. Now — the bell.", sound: "splash" };
+    }
+    if (itemId) return wrong(state, itemId, hotspot);
+    if ((verb === "take" || verb === "use") && f.moonvineBloomed && !hasItem(inv, "brass-key") && !f.vaultDoorUnlocked) {
+      giveItem(inv, "brass-key");
+      recordStorySolve(state.memory, "Brass key taken from the moonvine's pot.");
+      return { toast: "In the pot, under the blooms: a brass key. Ada's gardeners' secret.", sound: "pickup", objective: OBJECTIVES.valve };
+    }
+    if (verb === "use" && !f.moonvineWatered) {
+      return { toast: "You touch a leaf. It curls away. Rainwater first — the story's order, not yours." };
+    }
+    return { toast: "The moonvine waits. Rainwater, then the bell." };
+  }
+
+  if (id === "garden-bell") {
+    if (verb === "look") return { toast: "The garden bell Ada rang for the moonvine. The house still listens for it — ringing it resets anything the house has locked." };
+    if (itemId) return wrong(state, itemId, hotspot);
+    f.bellRungAt = nowSeconds;
+    const unlocked = ringBell(state.memory);
+    if (f.moonvineWatered && !f.moonvineBloomed) {
+      f.moonvineBloomed = true;
+      recordStorySolve(state.memory, "Bell rung over the watered moonvine. It blooms.");
+      return { toast: "The bell rings over the watered moonvine — and it blooms, flowers opening like small lamps. Something brass glints in the pot.", sound: "bell" };
+    }
+    if (!f.moonvineWatered && !f.moonvineBloomed) f.bellRungIdle += 1;
+    return {
+      toast: unlocked.length
+        ? "The bell rings. Somewhere, a lock the house set clicks open again."
+        : "The bell rings over the glasshouse. The house listens, and writes nothing down.",
+      sound: "bell",
+    };
+  }
+
+  if (id === "watering-can") {
+    if (verb === "look") {
+      return {
+        toast: f.thimbleMentioned && !f.thimbleReturned
+          ? "There — something silver glints inside the spout. Maren's thimble, exactly where she heard it tick."
+          : "A watering can. Its spout looks oddly bright inside, as if something silver were caught there.",
+      };
+    }
+    if ((verb === "take" || verb === "use") && f.thimbleMentioned && !f.thimbleReturned && !hasItem(inv, "silver-thimble")) {
+      giveItem(inv, "silver-thimble");
+      recordStorySolve(state.memory, "Silver thimble found in the watering can's spout.");
+      return { toast: "You fish Maren's silver thimble out of the spout. She'll want this back.", sound: "pickup", objective: OBJECTIVES.thimble };
+    }
+    if (itemId) return wrong(state, itemId, hotspot);
+    return { toast: "You can't see why you'd carry the whole can. Something about its spout, though…" };
+  }
+
+  if (id === "drawer") {
+    if (verb === "look") {
+      return { toast: f.drawerOpen ? "Ada's drawer, unlocked by Maren. An oil can and a journal page lie inside." : "Ada's drawer, locked. Maren keeps the key on her thimble chain." };
+    }
+    if (itemId) return wrong(state, itemId, hotspot);
+    if (!f.drawerOpen) return { toast: "Locked. Maren's thimble chain holds the key — and the thimble is lost in the conservatory." };
+    if (!f.drawerLooted) {
+      f.drawerLooted = true;
+      giveItem(inv, "oil-can");
+      giveItem(inv, "journal-page");
+      recordStorySolve(state.memory, "Oil can and journal page taken from Ada's drawer.");
+      return { toast: "You take the oil can and Ada's journal page: \"The vault keeps the year I first planted. It is carved where the sun tells time.\"", sound: "pickup", objective: OBJECTIVES.valve };
+    }
+    return { toast: "The drawer is empty now. Ada kept little, and meant all of it." };
+  }
+
+  if (id === "valve") {
+    if (verb === "look") {
+      return { toast: f.valveOiled ? "The valve, oiled and willing. The steam pipe behind it runs to the vault door's frozen lock." : "A rusty boiler valve, seized solid. Ada's journal would call this a thing that sticks every winter." };
+    }
+    if (itemId === "oil-can") {
+      if (f.valveOiled) return { toast: "Already oiled. Turn it." };
+      f.valveOiled = true;
+      recordStorySolve(state.memory, "Boiler valve oiled.");
+      return { toast: "You oil the valve. It sighs, and turns a quarter-inch on its own.", sound: "squeak" };
+    }
+    if (itemId) return wrong(state, itemId, hotspot);
+    if (!f.valveOiled) {
+      return wrong(state, null, hotspot);
+    }
+    if (!f.valveTurned) {
+      f.valveTurned = true;
+      recordStorySolve(state.memory, "Valve turned. Steam thaws the vault lock.");
+      return { toast: "The valve turns. Steam sighs through the pipe behind the vault door — the frozen lock thaws with a tick of melting ice.", sound: "steam", objective: OBJECTIVES.vault };
+    }
+    return { toast: "Steam drifts from the boiler. The vault lock is thawed and waiting." };
+  }
+
+  if (id === "sundial") {
+    if (itemId) return wrong(state, itemId, hotspot);
+    if (!f.yearKnown) {
+      f.yearKnown = true;
+      recordStorySolve(state.memory, "Sundial read: Ada planted in 1911.");
+      return { toast: "Carved in the sundial's stone: 1911 — the year Ada first planted. Where the sun tells time, exactly as her journal said.", sound: "chime" };
+    }
+    return { toast: "1911. Ada's first planting, carved where the sun tells time." };
+  }
+
+  if (id === "vault-door") {
+    if (verb === "look") {
+      return { toast: f.vaultOpen ? "The vault stands open. Inside, on black velvet, the Ember Seed glows like a held coal." : "A round brass vault door with four number wheels. It keeps the year Ada first planted." };
+    }
+    if (itemId) return wrong(state, itemId, hotspot);
+    if (f.vaultOpen && !f.seedTaken) {
+      f.seedTaken = true;
+      giveItem(inv, "ember-seed");
+      recordStorySolve(state.memory, "The Ember Seed taken from the vault.");
+      return { toast: "You lift the Ember Seed. It is warm as a held coal — and behind you, a floorboard ticks like a tongue.", sound: "pickup", objective: OBJECTIVES.seed, silas: true };
+    }
+    if (f.vaultOpen) return { toast: "The vault is empty. The seed's warmth is in your pocket now." };
+    return { openDial: true, sound: "clunk" };
+  }
+
+  if (id === "portrait") {
+    if (itemId) return wrong(state, itemId, hotspot);
+    return { toast: "Ada Halloway, painted the year she planted the moonvine. She looks like someone who hid keys in flowerpots on purpose." };
+  }
+
+  return { toast: "Nothing answers." };
+}
+
+function useDoor(state, hotspot) {
+  const f = state.flags;
+  if (hotspot.id === "door-vault") {
+    if (!hasItem(state.inventory, "brass-key") && !f.vaultDoorUnlocked) {
+      return { toast: "Locked. A brass keyhole, green with age. Ada hid her keys where flowers open." };
+    }
+    if (!f.valveTurned && !f.vaultDoorUnlocked) {
+      return { toast: "The brass key turns — but the lock is frozen stiff. The boiler's steam pipe runs behind this door. Oil, then steam, then this." };
+    }
+    if (!f.vaultDoorUnlocked) {
+      f.vaultDoorUnlocked = true;
+      recordStorySolve(state.memory, "Vault door unlocked with the brass key.");
+      return { goRoom: "vault", toast: "The thawed lock clicks. The vault room breathes cold, seed-smelling air.", sound: "unlock" };
+    }
+    return { goRoom: "vault", sound: "door" };
+  }
+  return { goRoom: hotspot.door, sound: "door" };
+}
+
+export function tryVaultCombination(state, digits) {
+  const f = state.flags;
+  if (digits.join("") === "1911") {
+    f.vaultOpen = true;
+    recordStorySolve(state.memory, "Vault opened with the year 1911.");
+    return { toast: "1911. The wheels settle, the door sighs open — and the Ember Seed glows on black velvet.", sound: "unlock", objective: OBJECTIVES.seed, closeDial: true };
+  }
+  const line = recordWrongGuess(state.memory, "combination", "vault-door", "Seed Vault");
+  return {
+    toast: f.yearKnown
+      ? `Wrong. The house writes it down. ${line}`
+      : `Wrong — and guessing is exactly what the house learns from. ${line}`,
+    toastWarn: true,
+    sound: "thunk",
+    closeDial: isLocked(state.memory, "vault-door"),
+  };
+}
+
+export function dialogueChoice(state, goto) {
+  if (goto === "close") return { close: true };
+  if (goto === "ending-bloom" || goto === "ending-sell") return { ending: goto };
+  const node = marenNode(state, goto);
+  if (node) return { dialogue: node };
+  return { close: true };
+}
+
+export function silasDialogue(state) {
+  state.flags.silasArrived = true;
+  return silasArrival(state);
 }
