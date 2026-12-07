@@ -1,8 +1,8 @@
 # THE HOUSE THAT LEARNS — a point-and-click mystery where every wrong guess teaches the house to hide the right answer deeper: 3 rooms, 9 hotspots, 2 endings, 1 remembering housekeeper
 
-![make.fun bounty](https://img.shields.io/badge/make.fun-bounty-7fae7a)
-![point and click](https://img.shields.io/badge/genre-point--and--click-d9a441)
-![no build step](https://img.shields.io/badge/runs-static%20files-43584a)
+[![make.fun bounty](https://make.fun/badge/best-point-and-click-game-20261206-2000.svg)](https://make.fun/bounty/best-point-and-click-game-20261206-2000?utm_source=github&utm_medium=readme&utm_campaign=best-point-and-click-game-20261206-2000)
+[![rank](https://make.fun/badge/best-point-and-click-game-20261206-2000/emasinves0-commits/the-house-that-learns/rank.svg)](https://make.fun/bounty/best-point-and-click-game-20261206-2000?utm_source=github&utm_medium=readme&utm_campaign=best-point-and-click-game-20261206-2000)
+[![reward](https://make.fun/badge/best-point-and-click-game-20261206-2000/emasinves0-commits/the-house-that-learns/reward.svg)](https://make.fun/bounty/best-point-and-click-game-20261206-2000?utm_source=github&utm_medium=readme&utm_campaign=best-point-and-click-game-20261206-2000)
 
 Wren Halloway returns to her grandmother Ada's glass conservatory at Vesper Point to claim the Ember Seed from the seed vault — before Silas Vane of Vane & Daughter Nurseries buys the house. But Halloway House keeps a book. **Every wrong guess is written down**: suspicion rises, the pairing is learned, and a hotspot guessed at three times locks until the next bell. Brute-forcing every item on every hotspot literally makes the house harder. The only way through is the story's order, as housekeeper **Maren Cobb** tells it — she remembers everything you do, and says so.
 
