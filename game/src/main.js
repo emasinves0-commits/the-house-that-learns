@@ -5,7 +5,7 @@
 import { drawRoom, FLOOR_Y } from "./scenes.js";
 import { makeWalker, walkTo, updateWalker, drawWren, drawMaren, drawSilas, drawPortrait } from "./character.js";
 import { hotspotAt, cursorLabelFor, HOTSPOTS } from "./hotspots.js";
-import { makeHouseMemory, bookEntry } from "./house-memory.js";
+import { makeHouseMemory, bookEntry, isLocked } from "./house-memory.js";
 import { makeInventory, renderInventoryStrip, giveItem, ITEMS } from "./inventory.js";
 import { initialFlags, interact, tryVaultCombination, dialogueChoice, silasDialogue, OBJECTIVES } from "./puzzles.js";
 import { ENDINGS } from "./dialogue.js";
@@ -138,6 +138,8 @@ function buildDial() {
     wheel.className = "wheel";
     const up = document.createElement("button");
     up.type = "button";
+    up.className = "wheel-up";
+    up.setAttribute("aria-label", `Wheel ${i + 1} up`);
     up.textContent = "▲";
     up.addEventListener("click", () => { dialDigits[i] = (dialDigits[i] + 1) % 10; buildDial(); playSound("clunk"); });
     const d = document.createElement("div");
@@ -145,6 +147,8 @@ function buildDial() {
     d.textContent = String(digit);
     const down = document.createElement("button");
     down.type = "button";
+    down.className = "wheel-down";
+    down.setAttribute("aria-label", `Wheel ${i + 1} down`);
     down.textContent = "▼";
     down.addEventListener("click", () => { dialDigits[i] = (dialDigits[i] + 9) % 10; buildDial(); playSound("clunk"); });
     wheel.appendChild(up);
@@ -286,6 +290,27 @@ function drawHotspotMarkers(t) {
     ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.restore();
+    // Every hotspot wears its name, so a single frame shows what answers
+    // back — and a hotspot the house has locked says so in red, with the
+    // bell named as its only key. The punishment is visible, not hidden.
+    const locked = isLocked(state.memory, h.id);
+    const tag = locked ? `${h.name} · LOCKED till bell` : h.name;
+    ctx.save();
+    ctx.font = "bold 12px Georgia";
+    const tagW = ctx.measureText(tag).width + 14;
+    const tagX = Math.max(4, Math.min(canvas.width - tagW - 4, cx - tagW / 2));
+    const tagY = Math.max(4, cy - 30);
+    ctx.fillStyle = locked ? "rgba(88,24,20,0.92)" : "rgba(18,28,20,0.85)";
+    ctx.strokeStyle = locked ? "#e07856" : "rgba(232,220,192,0.55)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(tagX, tagY, tagW, 19, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = locked ? "#ffd9c9" : "#f2e7c9";
+    ctx.textAlign = "center";
+    ctx.fillText(tag, tagX + tagW / 2, tagY + 13.5);
+    ctx.restore();
     if (isHover) {
       ctx.save();
       ctx.strokeStyle = "rgba(244,201,93,0.85)";
@@ -297,9 +322,17 @@ function drawHotspotMarkers(t) {
   }
 }
 
+let lastFrameAt = performance.now();
+
 function frame() {
   const t = nowSeconds();
-  updateWalker(wren, 1 / 60);
+  // Real elapsed time, capped: Wren walks at the same pace on a 120 Hz
+  // screen, a 30 Hz laptop, or a throttled background tab — walking
+  // answers at once instead of crawling when frames run slow.
+  const frameNow = performance.now();
+  const dt = Math.min(0.05, Math.max(0.001, (frameNow - lastFrameAt) / 1000));
+  lastFrameAt = frameNow;
+  updateWalker(wren, dt);
   drawRoom(ctx, state.room, t, state);
   if (state.room === "conservatory") drawMaren(ctx, MAREN_X, FLOOR_Y, t, state.dialogueOpen);
   if (state.room === "vault" && state.silasPresent) drawSilas(ctx, 560, FLOOR_Y, t);
@@ -342,14 +375,22 @@ function applyShot(shot) {
     f.moonvineWatered = true;
     f.moonvineBloomed = true;
     f.bellRungAt = nowSeconds();
-    giveItem(state.inventory, "rain-jar-full");
+    giveItem(state.inventory, "rain-jar");
     giveItem(state.inventory, "brass-key");
     state.memory.trust = 2;
-    state.memory.wrongGuesses = 1;
-    state.memory.suspicion = 1;
+    state.memory.bell = 2;
+    state.memory.wrongGuesses = 3;
+    state.memory.suspicion = 2;
     state.memory.learnedPairs.add("rain-jar>moonvine");
+    state.memory.learnedPairs.add("rain-jar>rain-barrel");
+    state.memory.learnedPairs.add("brass-key>rain-barrel");
+    // Three guesses at the barrel taught the house to lock it: the cover
+    // frame shows the mechanic's price, not just its promise.
+    state.memory.hotspotStrikes.set("rain-barrel", 3);
+    state.memory.lockedUntilBell.set("rain-barrel", state.memory.bell);
     bookEntry(state.memory, "Bell rung over the watered moonvine. It blooms.");
     bookEntry(state.memory, "Wrong guess at the Moonvine. The house writes it down.");
+    bookEntry(state.memory, "The Rain Barrel will not answer until the next bell.");
     state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren"]);
     wren.x = 880;
     wren.targetX = 880;
@@ -364,8 +405,8 @@ function applyShot(shot) {
     state.memory.wrongGuesses = 3;
     state.memory.suspicion = 2;
     state.memory.bell = 2;
-    state.memory.learnedPairs.add("oil-can>moonvine");
-    state.memory.learnedPairs.add("brass-key>drawer");
+    state.memory.learnedPairs.add("rain-jar>moonvine");
+    state.memory.learnedPairs.add("rain-jar>drawer");
     bookEntry(state.memory, "Wrong guess at Ada's Drawer. The house writes it down.");
     bookEntry(state.memory, "Silver thimble found in the watering can's spout.");
     giveItem(state.inventory, "silver-thimble");
@@ -405,8 +446,8 @@ function applyShot(shot) {
     giveItem(state.inventory, "brass-key");
     giveItem(state.inventory, "journal-page");
     state.hotspotsFound = new Set(["moonvine", "rain-barrel", "garden-bell", "watering-can", "maren", "drawer", "valve", "sundial", "vault-door"]);
-    wren.x = 560;
-    wren.targetX = 560;
+    wren.x = 348;
+    wren.targetX = 348;
     wren.facing = 1;
     hud.toast.hidden = true;
     dialDigits = [1, 9, 1, 1];
@@ -415,7 +456,13 @@ function applyShot(shot) {
   } else if (shot === "ending") {
     f.vaultOpen = true;
     f.seedTaken = true;
-    state.room = "vault";
+    f.moonvineWatered = true;
+    f.bellRungAt = nowSeconds();
+    f.keyTaken = true;
+    state.room = "conservatory";
+    wren.x = 860;
+    wren.targetX = 860;
+    wren.facing = -1;
     state.roomsVisited = new Set(["conservatory", "shed", "vault"]);
     state.memory.trust = 7;
     state.memory.bell = 3;
