@@ -1,100 +1,104 @@
-// audio.js — small generated sounds: a bell, chimes, splashes and thunks,
-// synthesized with WebAudio so the game ships no audio files at all.
+// audio.js — every sound in the house is synthesised on the spot with
+// WebAudio: the garden bell's three partials, splashes, steam, the thunk
+// of a wrong guess. No audio files ship with the game, and a sound that
+// fails must never take the game down with it.
 
-let ctx = null;
+let sharedCtx = null;
 
-function ensureContext() {
-  if (!ctx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
+function audioContext() {
+  if (!sharedCtx) {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    sharedCtx = new Ctor();
   }
-  if (ctx.state === "suspended") ctx.resume();
-  return ctx;
+  if (sharedCtx.state === "suspended") sharedCtx.resume();
+  return sharedCtx;
 }
 
-function tone(freq, dur, type, gainValue, slideTo) {
-  const ac = ensureContext();
+function ringTone(freq, seconds, wave, level, slideTo) {
+  const ac = audioContext();
   if (!ac) return;
   const osc = ac.createOscillator();
   const gain = ac.createGain();
-  osc.type = type;
+  osc.type = wave;
   osc.frequency.setValueAtTime(freq, ac.currentTime);
-  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + dur);
-  gain.gain.setValueAtTime(gainValue, ac.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + seconds);
+  gain.gain.setValueAtTime(level, ac.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + seconds);
   osc.connect(gain).connect(ac.destination);
   osc.start();
-  osc.stop(ac.currentTime + dur);
+  osc.stop(ac.currentTime + seconds);
 }
 
-function noiseBurst(dur, filterFreq, gainValue) {
-  const ac = ensureContext();
+function hushNoise(seconds, cutoffHz, level) {
+  const ac = audioContext();
   if (!ac) return;
-  const len = Math.floor(ac.sampleRate * dur);
-  const buffer = ac.createBuffer(1, len, ac.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-  const src = ac.createBufferSource();
-  src.buffer = buffer;
+  const frames = Math.floor(ac.sampleRate * seconds);
+  const buffer = ac.createBuffer(1, frames, ac.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < frames; i++) samples[i] = Math.random() * 2 - 1;
+  const source = ac.createBufferSource();
+  source.buffer = buffer;
   const filter = ac.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.value = filterFreq;
+  filter.frequency.value = cutoffHz;
   const gain = ac.createGain();
-  gain.gain.setValueAtTime(gainValue, ac.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
-  src.connect(filter).connect(gain).connect(ac.destination);
-  src.start();
+  gain.gain.setValueAtTime(level, ac.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + seconds);
+  source.connect(filter).connect(gain).connect(ac.destination);
+  source.start();
 }
 
+const SOUND_BOOK = {
+  bell() {
+    ringTone(523.25, 1.6, "sine", 0.22);
+    ringTone(784.9, 1.1, "sine", 0.10);
+    ringTone(1046.5, 0.7, "sine", 0.05);
+  },
+  chime() {
+    ringTone(659.3, 0.5, "sine", 0.16);
+    setTimeout(() => ringTone(880, 0.6, "sine", 0.12), 90);
+  },
+  pickup() {
+    ringTone(440, 0.18, "triangle", 0.16, 660);
+  },
+  splash() {
+    hushNoise(0.45, 900, 0.20);
+  },
+  thunk() {
+    ringTone(110, 0.22, "sine", 0.25, 70);
+  },
+  squeak() {
+    ringTone(900, 0.28, "sawtooth", 0.05, 1400);
+  },
+  steam() {
+    hushNoise(0.9, 2400, 0.12);
+  },
+  unlock() {
+    ringTone(320, 0.12, "square", 0.08);
+    setTimeout(() => ringTone(520, 0.2, "square", 0.08), 110);
+    setTimeout(() => ringTone(659.3, 0.4, "sine", 0.14), 220);
+  },
+  door() {
+    ringTone(180, 0.3, "triangle", 0.14, 120);
+  },
+  clunk() {
+    ringTone(140, 0.18, "square", 0.12, 90);
+  },
+  talk() {
+    ringTone(392, 0.14, "sine", 0.08);
+  },
+  step() {
+    hushNoise(0.05, 500, 0.05);
+  },
+};
+
 export function playSound(name) {
+  const play = SOUND_BOOK[name];
+  if (!play) return;
   try {
-    switch (name) {
-      case "bell":
-        tone(523.25, 1.6, "sine", 0.22);
-        tone(784.9, 1.1, "sine", 0.10);
-        tone(1046.5, 0.7, "sine", 0.05);
-        break;
-      case "chime":
-        tone(659.3, 0.5, "sine", 0.16);
-        setTimeout(() => tone(880, 0.6, "sine", 0.12), 90);
-        break;
-      case "pickup":
-        tone(440, 0.18, "triangle", 0.16, 660);
-        break;
-      case "splash":
-        noiseBurst(0.45, 900, 0.20);
-        break;
-      case "thunk":
-        tone(110, 0.22, "sine", 0.25, 70);
-        break;
-      case "squeak":
-        tone(900, 0.28, "sawtooth", 0.05, 1400);
-        break;
-      case "steam":
-        noiseBurst(0.9, 2400, 0.12);
-        break;
-      case "unlock":
-        tone(320, 0.12, "square", 0.08);
-        setTimeout(() => tone(520, 0.2, "square", 0.08), 110);
-        setTimeout(() => tone(659.3, 0.4, "sine", 0.14), 220);
-        break;
-      case "door":
-        tone(180, 0.3, "triangle", 0.14, 120);
-        break;
-      case "clunk":
-        tone(140, 0.18, "square", 0.12, 90);
-        break;
-      case "talk":
-        tone(392, 0.14, "sine", 0.08);
-        break;
-      case "step":
-        noiseBurst(0.05, 500, 0.05);
-        break;
-      default:
-        break;
-    }
+    play();
   } catch (err) {
-    // Sound is decoration; never let it break the game.
+    // Decoration only — silence beats a crash.
   }
 }
