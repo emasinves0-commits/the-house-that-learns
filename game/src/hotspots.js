@@ -1,6 +1,7 @@
-// hotspots.js — the nine story hotspots of Halloway House (plus doors and
-// scenery), with the rectangles the cursor answers to and where Wren stands
-// to use each one.
+// hotspots.js — where the cursor finds purchase in each room. Nine story
+// hotspots carry the mystery; doors and the portrait are scenery that
+// still answers. Every entry names the rectangle it answers to and the
+// spot Wren walks to before she reaches out.
 
 export const STORY_HOTSPOT_IDS = [
   "moonvine", "rain-barrel", "garden-bell", "watering-can",
@@ -31,19 +32,27 @@ export const HOTSPOTS = {
 };
 
 export function hotspotAt(room, x, y) {
-  const list = HOTSPOTS[room] || [];
-  for (const h of list) {
-    const [x1, y1, x2, y2] = h.rect;
-    if (x >= x1 && x <= x2 && y >= y1 && y <= y2) return h;
+  const entries = HOTSPOTS[room] || [];
+  for (const spot of entries) {
+    const [left, top, right, bottom] = spot.rect;
+    if (x >= left && x <= right && y >= top && y <= bottom) return spot;
   }
   return null;
 }
 
+const VERB_PHRASES = { look: "Look at", use: "Use", talk: "Talk to", take: "Take" };
+
+// The cursor's running commentary: it always names the action a click
+// would take, so a still frame of the game shows what answers back.
 export function cursorLabelFor(verb, hotspot, selectedItemName) {
   if (!hotspot) return null;
   if (selectedItemName) return `Use ${selectedItemName} on ${hotspot.name}`;
-  const verbWord = { look: "Look at", use: "Use", talk: "Talk to", take: "Take" }[verb];
-  if (hotspot.door) return verb === "use" ? `Go through ${hotspot.name}` : `${verbWord} ${hotspot.name}`;
-  if (hotspot.npc) return verb === "talk" || verb === "use" ? `Talk to ${hotspot.name}` : `${verbWord} ${hotspot.name}`;
-  return `${verbWord} ${hotspot.name}`;
+  const phrase = VERB_PHRASES[verb];
+  if (hotspot.door) {
+    return verb === "use" ? `Go through ${hotspot.name}` : `${phrase} ${hotspot.name}`;
+  }
+  if (hotspot.npc) {
+    return verb === "talk" || verb === "use" ? `Talk to ${hotspot.name}` : `${phrase} ${hotspot.name}`;
+  }
+  return `${phrase} ${hotspot.name}`;
 }
