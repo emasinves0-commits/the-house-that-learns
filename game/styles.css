@@ -1,328 +1,48 @@
-/* styles.css — the ledger frame around the stage. Deep greens and
-   brass, serif type: the page itself is dressed like the house's book,
-   so the HUD numbers read as entries in a ledger rather than game UI. */
+/* THE HOUSE THAT LEARNS — page frame. The game itself is painted on canvas;
+   this sheet only gives it a dark room to sit in. */
 
 :root {
-  --ink: #f3e9d2;
-  --ink-dim: #c9b896;
-  --panel: #1d2a24;
-  --panel-2: #24352c;
-  --brass: #d9a441;
-  --brass-bright: #f4c95d;
-  --moss: #7fae7a;
-  --warn: #e07a5f;
-  --line: #43584a;
+  --ink: #e8ddc9;
+  --ink-dim: #9a8c72;
+  --wall: #171310;
+  --frame: #3a2d20;
 }
 
-* { box-sizing: border-box; }
-
-#title-screen[hidden], #ending[hidden], #dialogue[hidden], #vault-dial[hidden],
-#toast[hidden], #cursor-label[hidden] { display: none !important; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
-  background: #101812;
+  min-height: 100vh;
+  background: radial-gradient(1200px 700px at 50% 30%, #241b12 0%, var(--wall) 70%);
   color: var(--ink);
-  font-family: Georgia, "Times New Roman", serif;
-  display: flex;
-  justify-content: center;
-  padding: 10px;
-}
-
-#frame {
-  width: 1280px;
-  max-width: 100%;
-  background: linear-gradient(180deg, #223329, #18241d);
-  border: 2px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
-}
-
-/* ---- the ledger bar: the house's memory in eight numbers ---- */
-#ledger-bar {
-  display: flex;
-  align-items: stretch;
-  gap: 14px;
-  padding: 8px 14px;
-  background: linear-gradient(180deg, #2b3f33, #1d2a24);
-  border-bottom: 2px solid var(--brass);
-}
-
-#title-block { min-width: 300px; }
-#game-title {
-  font-size: 24px;
-  letter-spacing: 2px;
-  color: var(--brass-bright);
-  font-weight: bold;
-}
-#game-subtitle { font-size: 12.5px; font-style: italic; color: var(--ink-dim); }
-
-#ledger-stats {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
-}
-.stat {
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 4px 6px;
-  text-align: center;
-}
-.stat-label { display: block; font-size: 9.5px; letter-spacing: 1px; color: var(--ink-dim); }
-.stat-value { display: block; font-size: 19px; font-weight: bold; color: var(--ink); }
-.stat.warn .stat-value { color: var(--warn); }
-
-#objective-bar {
+  font-family: Georgia, 'Times New Roman', serif;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 14px;
-  background: #16211b;
-  border-bottom: 1px solid var(--line);
-  font-size: 14.5px;
-}
-#objective-label {
-  color: var(--brass-bright);
-  letter-spacing: 1.5px;
-  font-size: 11px;
-  border: 1px solid var(--brass);
-  border-radius: 4px;
-  padding: 2px 6px;
-}
-#objective-text { flex: 1; font-style: italic; }
-#room-name { color: var(--moss); font-weight: bold; letter-spacing: 1px; }
-
-/* ---- the stage and what floats over it ---- */
-#stage-wrap { position: relative; background: #0d1410; }
-#stage { display: block; width: 100%; height: auto; cursor: none; }
-
-#cursor-label {
-  position: absolute;
-  pointer-events: none;
-  background: rgba(16, 24, 18, 0.92);
-  border: 1px solid var(--brass);
-  color: var(--brass-bright);
-  border-radius: 5px;
-  padding: 3px 9px;
-  font-size: 14px;
-  transform: translate(14px, 16px);
-  white-space: nowrap;
-  z-index: 5;
-}
-#cursor-label::before {
-  content: "";
-  position: absolute;
-  left: -14px;
-  top: -16px;
-  width: 10px;
-  height: 10px;
-  border-left: 2px solid var(--brass-bright);
-  border-top: 2px solid var(--brass-bright);
-  border-radius: 2px 0 0 0;
+  justify-content: center;
 }
 
-#toast {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(16, 24, 18, 0.94);
-  border: 1px solid var(--moss);
-  color: var(--ink);
-  border-radius: 6px;
-  padding: 8px 16px;
-  font-size: 15px;
-  max-width: 80%;
-  text-align: center;
-  z-index: 6;
+.stage {
+  width: min(98vw, 1000px);
+  padding: 12px;
 }
-#toast.warn { border-color: var(--warn); color: #ffd9cd; }
 
-/* ---- dialogue ---- */
-#dialogue {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  bottom: 18px;
-  display: flex;
-  gap: 14px;
-  background: rgba(20, 30, 24, 0.96);
-  border: 2px solid var(--brass);
-  border-radius: 10px;
-  padding: 12px 16px;
-  z-index: 7;
-}
-#dialogue-portrait {
-  width: 84px;
-  height: 104px;
-  flex: none;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: radial-gradient(circle at 50% 32%, #3d5a48, #1d2a24 75%);
-  position: relative;
-  overflow: hidden;
-}
-#dialogue-speaker { color: var(--brass-bright); font-weight: bold; letter-spacing: 1px; font-size: 15px; }
-#dialogue-text { margin: 4px 0 8px; font-size: 16.5px; line-height: 1.35; }
-#dialogue-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.choice {
-  background: var(--panel-2);
-  color: var(--ink);
-  border: 1px solid var(--moss);
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-family: inherit;
-  font-size: 14.5px;
-  cursor: pointer;
-}
-.choice:hover { background: #2f4a3a; border-color: var(--brass-bright); }
-
-/* ---- the vault dial ---- */
-#vault-dial {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 520px;
-  background: rgba(20, 30, 24, 0.97);
-  border: 2px solid var(--brass);
-  border-radius: 12px;
-  padding: 18px 22px;
-  text-align: center;
-  z-index: 8;
-}
-#vault-dial-title { color: var(--brass-bright); font-size: 19px; letter-spacing: 1px; margin-bottom: 12px; }
-#vault-wheels { display: flex; justify-content: center; gap: 14px; }
-.wheel {
-  width: 84px;
-  background: linear-gradient(180deg, #3a2f18, #241c0d);
-  border: 2px solid var(--brass);
-  border-radius: 10px;
-  padding: 6px 0;
-}
-.wheel button {
-  background: none;
-  border: none;
-  color: var(--brass-bright);
-  font-size: 20px;
-  cursor: pointer;
+canvas#game {
+  display: block;
   width: 100%;
-}
-.wheel .digit { font-size: 40px; font-weight: bold; color: #ffe9b0; }
-#vault-dial-hint { font-style: italic; color: var(--ink-dim); margin: 12px 0; font-size: 14px; }
-#vault-dial-actions button, #ending-restart, #title-start {
-  background: linear-gradient(180deg, #d9a441, #b9822e);
-  color: #241a08;
-  border: 1px solid #8a6420;
-  border-radius: 7px;
-  padding: 9px 18px;
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: bold;
-  cursor: pointer;
-  margin: 0 4px;
-}
-#vault-close { background: var(--panel-2); color: var(--ink); border-color: var(--line); }
-
-/* ---- title and ending overlays ---- */
-#title-screen, #ending {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  background: radial-gradient(ellipse at 50% 38%, rgba(46, 74, 58, 0.62), rgba(10, 16, 12, 0.82) 75%);
-  z-index: 9;
-  padding: 30px;
-}
-#title-kicker, #ending-kicker { letter-spacing: 3px; font-size: 13px; color: var(--moss); }
-#title-screen h1, #ending h1 {
-  font-size: 64px;
-  line-height: 1.02;
-  margin: 14px 0 10px;
-  color: var(--brass-bright);
-  text-shadow: 0 4px 0 #5a4310, 0 10px 28px rgba(0, 0, 0, 0.6);
-  letter-spacing: 3px;
-}
-#title-tagline, #ending-text { font-size: 17.5px; line-height: 1.45; max-width: 760px; }
-#title-controls { color: var(--ink-dim); font-size: 13.5px; margin-top: 14px; }
-#ending-ledger {
-  margin: 12px 0 18px;
-  font-size: 15px;
-  color: var(--ink-dim);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 18px;
-  background: rgba(20, 30, 24, 0.8);
-}
-
-/* ---- the control bar: verbs, pockets, and Today's Book ---- */
-#control-bar {
-  display: flex;
-  gap: 14px;
-  padding: 9px 14px;
-  background: linear-gradient(180deg, #1d2a24, #141f19);
-  border-top: 2px solid var(--brass);
-  align-items: stretch;
-}
-#verb-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 210px; }
-.verb {
-  background: var(--panel-2);
-  color: var(--ink);
-  border: 1px solid var(--line);
+  height: auto;
+  background: #0d0a08;
+  border: 3px solid var(--frame);
   border-radius: 6px;
-  padding: 7px 0;
-  font-family: inherit;
-  font-size: 15px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), 0 0 0 1px #000 inset;
   cursor: pointer;
 }
-.verb.active { background: #3a5a44; border-color: var(--brass-bright); color: #fff3d6; }
-.verb:hover { border-color: var(--brass); }
 
-#inventory-wrap { flex: 1.2; }
-#inventory-label, #book-label { font-size: 10.5px; letter-spacing: 2px; color: var(--ink-dim); }
-#inventory-strip {
-  display: flex;
-  gap: 8px;
-  margin-top: 5px;
-  min-height: 64px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px;
-}
-.item {
-  width: 96px;
-  text-align: center;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 4px 2px 3px;
-  cursor: pointer;
-  color: var(--ink);
-  font-family: inherit;
-}
-.item canvas { display: block; margin: 0 auto; }
-.item .item-name { font-size: 11.5px; line-height: 1.1; display: block; margin-top: 2px; }
-.item.selected { border-color: var(--brass-bright); background: #3a4a2c; box-shadow: 0 0 0 1px var(--brass-bright); }
-.inventory-empty { color: var(--ink-dim); font-style: italic; font-size: 13.5px; align-self: center; padding-left: 8px; }
-
-#book-wrap { flex: 1; }
-#book-entries {
-  list-style: none;
-  margin: 5px 0 0;
-  padding: 6px 10px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  min-height: 64px;
-  font-size: 12.5px;
-  line-height: 1.35;
+.hint {
+  margin: 10px 4px 0;
   color: var(--ink-dim);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
 }
-#book-entries li b { color: var(--brass-bright); font-weight: normal; }
