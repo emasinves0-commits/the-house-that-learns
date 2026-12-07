@@ -1,47 +1,37 @@
-// A tiny static server for playing THE HOUSE THAT LEARNS locally.
-// Run: node serve.ts   (or: bun serve.ts)  then open http://127.0.0.1:8077
-// It serves only the game/ directory and refuses to climb out of it.
+// serve.ts — a tiny static server for play-testing The House That Learns.
+// Serves game/ at http://127.0.0.1:8091 with no dependencies.
 
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const GAME_DIR = join(dirname(fileURLToPath(import.meta.url)), 'game');
-const PORT = 8077;
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
+const root = join(fileURLToPath(new URL(".", import.meta.url)), "game");
+const types: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
 };
 
 const server = createServer(async (req, res) => {
-  const rawPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
-  const wanted = rawPath === '/' ? '/index.html' : rawPath;
-  const safePath = normalize(wanted).replace(/^(\.\.[/\\])+/, '');
-  const filePath = join(GAME_DIR, safePath);
-  if (!filePath.startsWith(GAME_DIR)) {
-    res.writeHead(403).end('forbidden');
+  const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  const rel = normalize(urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, ""));
+  if (rel.startsWith("..")) {
+    res.writeHead(403).end("Forbidden");
     return;
   }
   try {
-    const body = await readFile(filePath);
-    res.writeHead(200, {
-      'content-type': MIME[extname(filePath)] ?? 'application/octet-stream',
-      'cache-control': 'no-store',
-    });
+    const body = await readFile(join(root, rel));
+    res.writeHead(200, { "content-type": types[extname(rel)] || "application/octet-stream" });
     res.end(body);
   } catch {
-    res.writeHead(404).end('not found');
+    res.writeHead(404).end("Not found");
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  process.stdout.write(`THE HOUSE THAT LEARNS at http://127.0.0.1:${PORT}\n`);
+server.listen(8091, () => {
+  console.log("The House That Learns is open at http://127.0.0.1:8091");
 });
