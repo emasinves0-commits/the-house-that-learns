@@ -13,7 +13,7 @@ export const HOTSPOTS = {
     { id: "rain-barrel", name: "Rain Barrel", rect: [462, 366, 548, 452], standX: 430 },
     { id: "garden-bell", name: "Garden Bell", rect: [596, 288, 668, 452], standX: 580 },
     { id: "watering-can", name: "Watering Can", rect: [782, 396, 862, 452], standX: 750 },
-    { id: "maren", name: "Maren Cobb", rect: [238, 292, 302, 452], standX: 330, npc: true },
+    { id: "maren", name: "Maren Cobb", rect: [230, 248, 310, 452], standX: 330, npc: true },
     { id: "door-shed", name: "Door to the Potting Shed", rect: [62, 312, 148, 452], standX: 180, door: "shed" },
   ],
   shed: [
