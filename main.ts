@@ -12,7 +12,7 @@
 // Local check:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 // Play locally: node serve.ts  (then open http://localhost:8080)
 
-import { chmodSync, cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDossier, DossierError, type DossierCaps } from "./vendor/makefun-game.ts";
@@ -36,9 +36,14 @@ function carryTheHouseIn(): void {
   mkdirSync(ledgerOutputDir, { recursive: true });
   cpSync(join(hallowayRepoDir, "game"), join(ledgerOutputDir, "game"), { recursive: true });
   mkdirSync(join(ledgerOutputDir, "screenshots"), { recursive: true });
+  // Only the four shots named in shots.json ride along: the dossier caps
+  // screenshots at 4, so a stale render left in screenshots/ must never
+  // be able to refuse the whole hand-in.
   const shotsDir = join(hallowayRepoDir, "screenshots");
-  if (existsSync(shotsDir)) {
-    cpSync(shotsDir, join(ledgerOutputDir, "screenshots"), { recursive: true });
+  const shotPlan = JSON.parse(readFileSync(join(hallowayRepoDir, "shots.json"), "utf8")) as { name: string }[];
+  for (const shot of shotPlan) {
+    const from = join(shotsDir, shot.name);
+    if (existsSync(from)) copyFileSync(from, join(ledgerOutputDir, "screenshots", shot.name));
   }
 }
 
