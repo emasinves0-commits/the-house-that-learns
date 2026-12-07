@@ -1,16 +1,15 @@
-// THE HOUSE THAT LEARNS — hand-in program for make.fun's
+// THE HOUSE THAT LEARNS — the hand-in program for make.fun's
 // best-point-and-click-game-20261206-2000.
 //
-// The game is the static site under game/: a point-and-click mystery in
-// which every wrong guess teaches the house to hide the right answer
-// deeper (suspicion rises, the pairing is learned, a thrice-guessed
-// hotspot locks until the next bell). This program is only the courier:
-// it copies game/ and screenshots/ into the output directory and writes
-// dossier.json with the vendored make.fun library, so the judge reads
-// exactly the screenshots and source outline we shipped.
+// The game itself is the static site under game/: a point-and-click
+// mystery where every wrong guess teaches the house to hide the right
+// answer deeper. This program is only the courier. It carries game/ and
+// screenshots/ into the output directory and writes dossier.json with
+// the vendored make.fun library, so the judge reads exactly the
+// screenshots and source outline that were shipped.
 //
 // Local check:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Play locally: node serve.ts  (then open http://localhost:8080)
+// Play locally: node serve.ts  (then open http://127.0.0.1:8091)
 
 import { chmodSync, cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,10 +19,9 @@ import { buildDossier, DossierError, type DossierCaps } from "./vendor/makefun-g
 const hallowayRepoDir = fileURLToPath(new URL(".", import.meta.url));
 const ledgerOutputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 
-// The scorer's caps: the dossier text budget shapes the bytes, the rest
-// refuse an entry the scorer would refuse (screenshot count and size,
-// game file count and total size), so a local run fails loudly before
-// submission instead of silently at grading.
+// The scorer's caps, mirrored so a local run refuses loudly what the
+// grader would refuse silently: the dossier text budget shapes the
+// bytes, and the screenshot and game-size caps guard the rest.
 const houseCaps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
@@ -33,8 +31,16 @@ const houseCaps: DossierCaps = {
 };
 
 function carryTheHouseIn(): void {
+  const gameDir = join(hallowayRepoDir, "game");
+  if (!existsSync(gameDir)) {
+    // A hand-in without the house in it is worse than none: say so and
+    // stop, rather than writing a dossier for an empty output.
+    console.error("main.ts: game/ is missing next to main.ts — nothing to hand in.");
+    process.exitCode = 1;
+    return;
+  }
   mkdirSync(ledgerOutputDir, { recursive: true });
-  cpSync(join(hallowayRepoDir, "game"), join(ledgerOutputDir, "game"), { recursive: true });
+  cpSync(gameDir, join(ledgerOutputDir, "game"), { recursive: true });
   mkdirSync(join(ledgerOutputDir, "screenshots"), { recursive: true });
   const shotsDir = join(hallowayRepoDir, "screenshots");
   if (existsSync(shotsDir)) {
